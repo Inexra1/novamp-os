@@ -1,124 +1,236 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Novamp OS — Draft AOSP 13 local manifest template (Phase 2 reference)
+  Novamp OS — AOSP 13 local manifest (Phase 2 pinned reference)
 
   Base AOSP manifest (initialize separately via `repo init`):
     repo init -u https://android.googlesource.com/platform/manifest -b refs/tags/android-13.0.0_r75
 
-  STATUS: DRAFT / NOT YET SYNCED OR COMPILED.
-  Every repository and branch below was verified to exist on GitHub via API on 2026-12-16.
-  Observed commit prefixes are documented in comments; pin full 40-char SHAs after Phase 2 sync.
+  ANDROID VERSION POLICY:
+  - Strictly Android 13 (API 33, Tiramisu). No Android 14+ branches or repositories.
 
-  IMPORTANT:
-  - This manifest alone is NOT sufficient for a pure AOSP build yet.
-    Upstream device trees also reference vendor/lineage, hardware/google/interfaces,
-    hardware/google/pixel (libperfmgr), vendor/qcom/opensource/usb/etc, and vendor.lineage.* HALs.
-  - Proprietary vendor blob repos are intentionally COMMENTED OUT (ADR-0006).
+  STATUS: PINNED DRAFT — NOT YET SYNCED OR COMPILED IN A FULL AOSP TREE.
+  Every active repository, branch, and full 40-character commit SHA below was verified
+  against api.github.com on 2026-12-16.
+
+  IMPORTANT PURE-AOSP NOTES:
+  - Novamp OS does NOT include vendor/lineage or LineageOS product branding.
+    Compatible Qualcomm CAF HALs, Xiaomi hardware helpers, and legacy sepolicy
+    are referenced solely for SDM660 hardware bringup (ADR-0002).
+  - hardware/google/interfaces already exists in AOSP android-13.0.0_r75
+    (platform/hardware/google/interfaces) and is intentionally NOT duplicated here.
+  - hardware/google/pixel exists in AOSP android-13.0.0_r75. If Phase 3 testing shows
+    android.hardware.power-service.xiaomi-libperfmgr requires LineageOS's fork, add
+    <remove-project name="platform/hardware/google/pixel" /> before overriding it
+    (see commented optional entry below).
+  - Proprietary vendor blob repositories remain COMMENTED OUT (ADR-0006).
 -->
 <manifest>
   <remote name="github" fetch="https://github.com/" />
 
-  <!-- Device & common trees (upstream LineageOS uses codename "twolip" for Redmi Note 6 Pro) -->
-  <!-- Observed 2026-12-16: 5b0a7602e0 (2023-06-27) -->
+  <!-- ====================================================================== -->
+  <!-- Device & common trees (LineageOS uses "twolip" for Redmi Note 6 Pro)   -->
+  <!-- ====================================================================== -->
+
+  <!-- LineageOS/android_device_xiaomi_twolip | branch: lineage-20 | 2023-06-27 -->
   <project
       name="LineageOS/android_device_xiaomi_twolip"
       path="device/xiaomi/twolip"
       remote="github"
-      revision="lineage-20" />
+      revision="5b0a7602e01d513db4a6166bded30cfec93b0567" />
 
-  <!-- Observed 2026-12-16: f90dd88e6e (2026-11-15) -->
+  <!-- LineageOS/android_device_xiaomi_sdm660-common | branch: lineage-20 | 2026-11-15 -->
   <project
       name="LineageOS/android_device_xiaomi_sdm660-common"
       path="device/xiaomi/sdm660-common"
       remote="github"
-      revision="lineage-20" />
+      revision="f90dd88e6ed00c18bad5dd75454f6756685cc318" />
 
-  <!-- Kernel source: Linux 4.19.325 (ADR-0003) -->
-  <!-- Observed 2026-12-16: 365e6cbdef (2026-11-15) -->
+  <!-- ====================================================================== -->
+  <!-- Kernel source: Linux 4.19.325 (ADR-0003)                               -->
+  <!-- ====================================================================== -->
+
+  <!-- LineageOS/android_kernel_xiaomi_sdm660 | branch: lineage-20 | 2026-11-15 -->
   <project
       name="LineageOS/android_kernel_xiaomi_sdm660"
       path="kernel/xiaomi/sdm660"
       remote="github"
-      revision="lineage-20" />
+      revision="365e6cbdef02a80f31b5b0f9629b07a3701e98dc" />
 
-  <!-- Hardware & CAF dependencies for SDM660 -->
-  <!-- Observed 2026-12-16: cf41643853 -->
+  <!-- ====================================================================== -->
+  <!-- Xiaomi helpers, legacy QCOM SEPolicy & compatibility shims             -->
+  <!-- ====================================================================== -->
+
+  <!-- LineageOS/android_hardware_xiaomi | branch: lineage-20 | 2024-01-20 -->
   <project
       name="LineageOS/android_hardware_xiaomi"
       path="hardware/xiaomi"
       remote="github"
-      revision="lineage-20" />
+      revision="cf41643853c2977853ebb07efd6fdd32e2ec7117" />
 
-  <!-- Observed 2026-12-16: 49b7b27b73 -->
+  <!-- LineageOS/android_device_qcom_sepolicy | branch: lineage-20.0-legacy-um | 2023-11-29 -->
   <project
       name="LineageOS/android_device_qcom_sepolicy"
       path="device/qcom/sepolicy-legacy-um"
       remote="github"
-      revision="lineage-20.0-legacy-um" />
+      revision="49b7b27b732acd197ce6bba700812047f988dff7" />
 
-  <!-- Observed 2026-12-16: b7371b2235 -->
+  <!-- LineageOS/android_hardware_lineage_compat | branch: lineage-20.0 | 2023-10-03 -->
+  <project
+      name="LineageOS/android_hardware_lineage_compat"
+      path="hardware/lineage/compat"
+      remote="github"
+      revision="015d90baa57a65c5bdeed20997dfdede50e65ca7" />
+
+  <!-- ====================================================================== -->
+  <!-- Qualcomm CAF HALs for SDM660                                           -->
+  <!-- ====================================================================== -->
+
+  <!-- LineageOS/android_hardware_qcom-caf_common | branch: lineage-20.0 | 2023-07-28 -->
   <project
       name="LineageOS/android_hardware_qcom-caf_common"
       path="hardware/qcom-caf/common"
       remote="github"
-      revision="lineage-20.0">
+      revision="b7371b2235ec060d226a56729cf29db0e54423a2">
     <linkfile src="os_pickup_aosp.mk" dest="hardware/qcom/Android.mk" />
     <linkfile src="os_pickup_qssi.bp" dest="hardware/qcom-caf/sdm660/Android.bp" />
     <linkfile src="os_pickup.mk" dest="hardware/qcom-caf/sdm660/Android.mk" />
   </project>
 
-  <!-- Observed 2026-12-16: b60e29407f -->
+  <!-- LineageOS/android_hardware_qcom_audio | branch: lineage-20.0-caf-sdm660 | 2023-07-11 -->
   <project
       name="LineageOS/android_hardware_qcom_audio"
       path="hardware/qcom-caf/sdm660/audio"
       remote="github"
-      revision="lineage-20.0-caf-sdm660" />
+      revision="b60e29407f1c44a47879c068abf076c636d64e0e" />
 
-  <!-- Observed 2026-12-16: d5f439c25d -->
+  <!-- LineageOS/android_hardware_qcom_display | branch: lineage-20.0-caf-sdm660 | 2023-04-24 -->
   <project
       name="LineageOS/android_hardware_qcom_display"
       path="hardware/qcom-caf/sdm660/display"
       remote="github"
-      revision="lineage-20.0-caf-sdm660" />
+      revision="d5f439c25d3d79923b0571b91d66ee61a54d6a90" />
 
-  <!-- Observed 2026-12-16: f452036fef -->
+  <!-- LineageOS/android_hardware_qcom_media | branch: lineage-20.0-caf-sdm660 | 2023-01-08 -->
   <project
       name="LineageOS/android_hardware_qcom_media"
       path="hardware/qcom-caf/sdm660/media"
       remote="github"
-      revision="lineage-20.0-caf-sdm660" />
+      revision="f452036fef29c7526f43738785b9e07cf9862caa" />
 
-  <!-- Compatibility shims (e.g., libcamera_sdm660_shim support) -->
-  <!-- Observed 2026-12-16: 015d90baa5 -->
+  <!-- ====================================================================== -->
+  <!-- QCOM opensource userspace dependencies referenced by sdm660.mk         -->
+  <!-- ====================================================================== -->
+
+  <!-- LineageOS/android_vendor_qcom_opensource_usb | branch: lineage-20.0 | 2023-10-16 -->
   <project
-      name="LineageOS/android_hardware_lineage_compat"
-      path="hardware/lineage/compat"
+      name="LineageOS/android_vendor_qcom_opensource_usb"
+      path="vendor/qcom/opensource/usb"
       remote="github"
-      revision="lineage-20.0" />
+      revision="1fa4ba4ddd947671b6235573b4bcc67afc781ed6" />
 
-  <!-- Blob extraction utility (free tool; does NOT include proprietary blobs) -->
-  <!-- Observed 2026-12-16: d3a36605d6 -->
+  <!-- LineageOS/android_vendor_qcom_opensource_data-ipa-cfg-mgr | lineage-20.0-legacy-um | 2023-03-24 -->
+  <project
+      name="LineageOS/android_vendor_qcom_opensource_data-ipa-cfg-mgr"
+      path="vendor/qcom/opensource/data-ipa-cfg-mgr-legacy-um"
+      remote="github"
+      revision="bb0df39c52503c687d39903155b44e85c32708aa" />
+
+  <!-- LineageOS/android_vendor_qcom_opensource_dataservices | branch: lineage-20.0 | 2023-07-27 -->
+  <project
+      name="LineageOS/android_vendor_qcom_opensource_dataservices"
+      path="vendor/qcom/opensource/dataservices"
+      remote="github"
+      revision="c8adc2a4daddce3176b928661fb7e83b72dd2423" />
+
+  <!-- LineageOS/android_vendor_qcom_opensource_interfaces | branch: lineage-20.0 | 2023-09-28 -->
+  <project
+      name="LineageOS/android_vendor_qcom_opensource_interfaces"
+      path="vendor/qcom/opensource/interfaces"
+      remote="github"
+      revision="7e41eeb480578966fd87d42f439aa0b4fb4188c9" />
+
+  <!-- LineageOS/android_vendor_qcom_opensource_display-commonsys-intf | lineage-20.0 | 2023-09-27 -->
+  <project
+      name="LineageOS/android_vendor_qcom_opensource_display-commonsys-intf"
+      path="vendor/qcom/opensource/commonsys-intf/display"
+      remote="github"
+      revision="17ef14f5da298e137bba894525fbe181efdefa96" />
+
+  <!-- LineageOS/android_vendor_qcom_opensource_display-commonsys | lineage-20.0 | 2023-10-16 -->
+  <project
+      name="LineageOS/android_vendor_qcom_opensource_display-commonsys"
+      path="vendor/qcom/opensource/commonsys/display"
+      remote="github"
+      revision="7827f3a07ad19d10082c7f8c07f1452bae331ab6" />
+
+  <!-- LineageOS/android_vendor_qcom_opensource_core-utils-sys | lineage-20.0 | 2022-11-20 -->
+  <project
+      name="LineageOS/android_vendor_qcom_opensource_core-utils-sys"
+      path="vendor/qcom/opensource/core-utils-sys"
+      remote="github"
+      revision="5208eb34ee39a7514d10b7b109d1824b23564e85" />
+
+  <!-- LineageOS/android_vendor_qcom_opensource_core-utils-vendor | lineage-20.0 | 2022-11-20 -->
+  <project
+      name="LineageOS/android_vendor_qcom_opensource_core-utils-vendor"
+      path="vendor/qcom/opensource/core-utils-vendor"
+      remote="github"
+      revision="0068492427e4d69b46450a8e48a19704f77e1007" />
+
+  <!-- LineageOS/android_external_json-c | branch: lineage-20.0 | 2022-08-23 -->
+  <project
+      name="LineageOS/android_external_json-c"
+      path="external/json-c"
+      remote="github"
+      revision="b6704a11c8ec5a928e921fdff4e6a2d239caf55c" />
+
+  <!-- ====================================================================== -->
+  <!-- Free blob extraction tooling (contains NO proprietary vendor blobs)    -->
+  <!-- ====================================================================== -->
+
+  <!-- LineageOS/android_tools_extract-utils | branch: lineage-20.0 | 2023-11-04 -->
   <project
       name="LineageOS/android_tools_extract-utils"
       path="tools/extract-utils"
       remote="github"
-      revision="lineage-20.0" />
+      revision="d3a36605d6d70758ae5dffb2269ae05d1b5a2108" />
+
+  <!-- LineageOS/android_prebuilts_extract-tools | branch: lineage-20.0 | 2023-11-04 -->
+  <project
+      name="LineageOS/android_prebuilts_extract-tools"
+      path="prebuilts/extract-tools"
+      remote="github"
+      revision="a6ac20e2085466f505d60c330efa7a58ac5bc83a" />
 
   <!--
-    PROPRIETARY VENDOR REPOS — INTENTIONALLY DISABLED (ADR-0006)
-    Do NOT uncomment unless you have verified legal authorization to download/use these binaries.
-    Preferred approach: extract locally from your own firmware/device with tools/extract-utils.
+    OPTIONAL OVERRIDES & FEATURE REPOS (enable only after Phase 3 AOSP sync audit):
 
-    Observed 2026-12-16: ff07b5f9b9 (2023-02-24)
-    <project name="TheMuppets/proprietary_vendor_xiaomi_twolip"
-             path="vendor/xiaomi/twolip"
-             remote="github"
-             revision="lineage-20" />
+    1. hardware/google/pixel (if AOSP r75 lacks symbols required by power-libperfmgr):
+       <remove-project name="platform/hardware/google/pixel" />
+       <project name="LineageOS/android_hardware_google_pixel"
+                path="hardware/google/pixel" remote="github"
+                revision="474509cc44ed62f49a40905db76ee14698ece09f" />
+       <remove-project name="platform/hardware/google/pixel-sepolicy" />
+       <project name="LineageOS/android_hardware_google_pixel-sepolicy"
+                path="hardware/google/pixel-sepolicy" remote="github"
+                revision="eec446aa4fb152d6651c90de682cf73f8e202bd4" />
 
-    Observed 2026-12-16: 2c042d21c1 (2026-06-11)
-    <project name="TheMuppets/proprietary_vendor_xiaomi_sdm660-common"
-             path="vendor/xiaomi/sdm660-common"
-             remote="github"
-             revision="lineage-20" />
+    2. Optional FM Radio (enable only if BOARD_HAVE_QCOM_FM := true):
+       vendor/qcom/opensource/fm-commonsys @ 0b75e673f64b17d3117f95615eff0228e2cc5bbd
+       vendor/qcom/opensource/libfmjni     @ e33227ed63c6b8e7df0b638f556bf14fa99acd83
+
+    3. Optional ANT+ (omitted by default to keep Novamp OS lightweight):
+       external/ant-wireless/{ant_client,ant_native,ant_service,hidl}
+         ant_client  @ 846dbb2d61e119b9fd8faa0dfafe5a4f33bbd785
+         ant_native  @ 6e176b725fbae9db85a4ef5d04598264c637d47e
+         ant_service @ fa22f5cec501b961afbfa0a15a64d52fa2d57e8c
+         hidl        @ ce589dc08e4215b063bfac73eb7b9b52cf46d944
+
+    4. PROPRIETARY VENDOR REPOS — INTENTIONALLY DISABLED (ADR-0006):
+       Do NOT uncomment without verified legal authorization. Preferred method:
+       extract locally using vendor/xiaomi/tulip/extract-blobs.sh.
+
+       TheMuppets/proprietary_vendor_xiaomi_twolip @ ff07b5f9b9 (2023-02-24)
+       TheMuppets/proprietary_vendor_xiaomi_sdm660-common @ 2c042d21c1 (2026-06-11)
   -->
 </manifest>
