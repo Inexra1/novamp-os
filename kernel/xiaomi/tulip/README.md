@@ -40,4 +40,4 @@ make O=out vendor/sdm660-perf_defconfig \
   vendor/xiaomi/sdm660.config vendor/xiaomi/tulip.config
 ```
 
-*(Untested in Phase 3 sandbox — no Clang or kernel source tree present locally.)*
+*(Untested in Phase 3 sandbox — no Clang or kernel source tree present locally. Phase 5 CI ran real ARM64 out-of-tree `O=` builds of `365e6cb` on `ubuntu-latest` with Ubuntu Clang `21.1.8` and caught real upstream bugs under `CONFIG_MSMB_CAMERA_LEGACY=y`: all 25 Makefiles under `drivers/media/platform/msm/camera_v2-legacy/` omit `$(srctree)/` on `-Idrivers/...` and omit `-legacy` on `camera_v2` (`camera.c:33: 'msm.h'` and `msm_camera_tz_util.c:19: 'qseecom_kernel.h'`), and `isp/msm_isp40.c:242` triggers `-Werror,-Wmisleading-indentation` on Clang 21. See `build/scripts/novamp_build_rom.sh` and `.github/workflows/ci.yml`.)*
