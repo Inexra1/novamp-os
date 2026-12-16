@@ -24,7 +24,7 @@ interface INovampDiagnostics {
     String getLoadAverageSummary();
 
     /**
-     * Returns the highest valid thermal_zone*/temp reading in millidegrees Celsius,
+     * Returns the highest valid thermal_zoneN/temp reading in millidegrees Celsius,
      * or -1 if unavailable. Read on demand only.
      */
     int getMaxThermalMillicelsius();

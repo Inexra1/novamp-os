@@ -201,20 +201,26 @@ jobs:
       - name: Configure and compile ARM64 Image.gz-dtb with Clang/LLVM
         run: |
           KOUT=/tmp/kout
+          KLOG=/tmp/kbuild.log
           mkdir -p "$KOUT"
-          if ! cfg_out=$(make -C /tmp/ksrc O="$KOUT" ARCH=arm64 CC=clang LLVM=1 \
-              vendor/sdm660-perf_defconfig vendor/xiaomi/sdm660.config vendor/xiaomi/tulip.config 2>&1); then
-            escaped=$(printf '%s' "$cfg_out" | tail -n 60 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+          if ! make -C /tmp/ksrc O="$KOUT" ARCH=arm64 CC=clang LLVM=1 \
+              vendor/sdm660-perf_defconfig vendor/xiaomi/sdm660.config vendor/xiaomi/tulip.config \
+              > /tmp/kcfg.log 2>&1; then
+            escaped=$(tail -n 60 /tmp/kcfg.log | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
             echo "::error title=kernel defconfig failure::$escaped"
-            printf '%s\n' "$cfg_out"
+            cat /tmp/kcfg.log
             exit 1
           fi
-          if ! bld_out=$(make -C /tmp/ksrc O="$KOUT" ARCH=arm64 CC=clang LLVM=1 \
+          if ! make -C /tmp/ksrc O="$KOUT" ARCH=arm64 CC=clang LLVM=1 \
               CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-              -j"$(nproc)" Image.gz-dtb 2>&1); then
-            escaped=$(printf '%s' "$bld_out" | tail -n 80 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
-            echo "::error title=kernel Image.gz-dtb compile failure::$escaped"
-            printf '%s\n' "$bld_out" | tail -n 120
+              -j"$(nproc)" Image.gz-dtb > "$KLOG" 2>&1; then
+            err_lines=$(grep -nE '(^| )error:|fatal error:|LLVM ERROR:|undefined reference|No rule to make' "$KLOG" | head -n 45 || true)
+            if [ -z "$err_lines" ]; then
+              err_lines=$(tail -n 45 "$KLOG")
+            fi
+            escaped=$(printf '%s' "$err_lines" | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=kernel Image.gz-dtb compile errors::$escaped"
+            tail -n 100 "$KLOG"
             exit 1
           fi
           IMG="$KOUT/arch/arm64/boot/Image.gz-dtb"
