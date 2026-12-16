@@ -11,7 +11,13 @@ Apply them inside a synced pure AOSP 13 workspace **before** running `m`. Run `p
 | [0001-sdm660-common-emmc-mmcblk0.patch](0001-sdm660-common-emmc-mmcblk0.patch) | `device/xiaomi/sdm660-common` @ `f90dd88e` | `init.qcom.power.rc` writes 7 block-layer tunables to `/sys/block/sda/` (UFS path), whereas `tulip` uses eMMC (`mmcblk0`, SDHCI `c084000.sdhci`). Rewrites path to `mmcblk0` only — does **not** invent scheduler/zRAM parameters. |
 | [0002-tulip-target-device-filter.patch](0002-tulip-target-device-filter.patch) | `device/xiaomi/sdm660-common` @ `f90dd88e` & `device/xiaomi/twolip` @ `5b0a7602` | Both `Android.mk` files filter on `twolip` and silently skip `TARGET_DEVICE := tulip` (omitting `libinit_sdm660`, `libcamera_sdm660_shim`, WCNSS/RFS/EGL symlinks, mount points, `NoCutoutOverlay`, `TulipWifiOverlay`, `init.device.rc`, and `fstab.qcom`!). |
 
-## Manual pure-AOSP decoupling checklist (required before first `m`)
+## Phase 4 status of pure-AOSP decoupling
+
+- **`device/xiaomi/tulip/sdm660_pure_aosp.mk` is NOW generated and wired into `device.mk`**, derived verbatim from `sdm660-common/sdm660.mk @ f90dd88e` with `ANT+`, `XiaomiDoze`, `FM2`, `IFAAService`, `LiveDisplay`, `overlay-lineage`, and `Trust` removed.
+- **`device/xiaomi/tulip/vintf/manifest_pure_aosp.xml` is NOW generated and wired into `BoardConfig.mk`**, removing `com.dsi.ant`, `vendor.lineage.livedisplay`, and `vendor.qti.hardware.fm` (56 HAL entries retained).
+- **`vendor.xiaomi.hardware.mlipay@1.1` & `android.hardware.keymaster@4.0.vendor`** remain retained pending Phase 5 `readelf -d` / `m check-vintf-all` audit against real extracted vendor blobs (do not strip blindly).
+
+## Manual checks remaining post-sync
 
 Because `device/xiaomi/tulip/device.mk` deliberately omits `twolip/device.mk` and `sdm660.mk`, generate or maintain `device/xiaomi/tulip/sdm660_pure_aosp.mk` from `device/xiaomi/sdm660-common/sdm660.mk` with these **LineageOS / optional items removed**:
 

@@ -35,11 +35,16 @@ PRODUCT_SOONG_NAMESPACES += \
     device/xiaomi/sdm660-common \
     device/xiaomi/twolip
 
-# Core pure-AOSP Novamp Rust library and read-only diagnostics CLI (zero unsafe code,
-# no background daemon, no kernel memory edits, no aggressive process killing).
+# Core pure-AOSP Novamp Rust library, read-only diagnostics CLI, and future Binder daemon
+# (zero unsafe code, zero process killing, zero aggressive RAM cleaning).
 PRODUCT_PACKAGES += \
     libnovamp_core \
     novamp-diag
+
+# Uncomment once verified under AOSP 13 Soong (rust/novamp-diagd/Android.bp):
+# PRODUCT_PACKAGES += \
+#     novamp-diagd \
+#     novamp_diagd.rc
 
 # Verified device-specific hardware packages & overlays (NO overlay-lineage, NO FM2, NO ANT+):
 PRODUCT_PACKAGES += \
@@ -58,8 +63,7 @@ PRODUCT_COPY_FILES += \
 
 # Verified AOSP overlay (excludes overlay-lineage!)
 DEVICE_PACKAGE_OVERLAYS += \
-    device/xiaomi/twolip/overlay \
-    device/xiaomi/sdm660-common/overlay
+    device/xiaomi/twolip/overlay
 
 # Camera/HAL3 baseline properties verified from twolip/properties.mk (no unsupported FPS flags)
 PRODUCT_PROPERTY_OVERRIDES += \
@@ -79,20 +83,21 @@ PRODUCT_PROPERTY_OVERRIDES += \
     persist.vendor.imx376_sunny.light.lux=275 \
     persist.vendor.imx376_sunny.low.lux=290
 
-# Optional pure-AOSP hardware list placeholder (Phase 4 integration step):
-# Once sdm660-common/sdm660.mk is stripped of XiaomiDoze, IFAAService, livedisplay@2.0,
-# trust@1.0, overlay-lineage, ANT+, and FM2 (see device/xiaomi/tulip/patches/README.md),
-# include the audited hardware makefile here:
-#   $(call inherit-product, device/xiaomi/tulip/sdm660_pure_aosp.mk)
+# Pure-AOSP common hardware list derived from sdm660-common/sdm660.mk @ f90dd88e
+# (removes XiaomiDoze, IFAAService, LiveDisplay, Trust, overlay-lineage, ANT+, FM2;
+# inherits vendor/xiaomi/sdm660-common/sdm660-common-vendor.mk via if-exists).
+$(call inherit-product, device/xiaomi/tulip/sdm660_pure_aosp.mk)
 
-# Inherit extracted proprietary vendor makefiles when present locally (ADR-0006)
-$(call inherit-product-if-exists, vendor/xiaomi/sdm660-common/sdm660-common-vendor.mk)
+# Inherit extracted device-specific proprietary vendor makefile when present locally (ADR-0006)
 $(call inherit-product-if-exists, vendor/xiaomi/twolip/twolip-vendor.mk)
 
-# Future Phase 4/5 app integration targets (6 apps ONLY; Novamp Music is excluded):
+# Future 6-app Novamp suite targets (Novamp Files and Novamp Music are EXCLUDED):
 #   NovampBrowser  (org.novamp.browser)
-#   NovampFiles    (org.novamp.files)
 #   NovampCamera   (org.novamp.camera)
 #   NovampSettings (org.novamp.settings)
 #   NovampMonitor  (org.novamp.monitor)
 #   NovampNotes    (org.novamp.notes)
+#   NovampMedia    (org.novamp.media)  [MVP implemented in apps/novamp-media/]
+#
+# Proprietary Google apps (Play Store, YouTube, Drive, Files by Google) are NOT bundled;
+# see docs/gms-and-google-apps.md.

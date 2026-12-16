@@ -114,13 +114,14 @@ TARGET_INIT_VENDOR_LIB := //device/xiaomi/sdm660-common:libinit_sdm660
 TARGET_RECOVERY_DEVICE_MODULES := libinit_sdm660
 TARGET_FS_CONFIG_GEN := device/xiaomi/sdm660-common/config.fs
 
-# VINTF manifests & matrix (located at sdm660-common ROOT, NOT configs/!)
-# NOTE (Phase 4 blocker): strip vendor.lineage.livedisplay & com.dsi.ant from common manifest.xml
-# during pure-AOSP bringup, and verify keymaster@3.0 service vs keymaster@4.0.vendor lib via
-# `m check-vintf-all`.
+# VINTF manifests & matrix
+# Phase 4 pure-AOSP manifest derived verbatim from sdm660-common/manifest.xml @ f90dd88e,
+# stripping com.dsi.ant, vendor.lineage.livedisplay, and vendor.qti.hardware.fm.
+# NOTE (Phase 5 blocker): verify keymaster@3.0 service vs keymaster@4.0.vendor lib and
+# audit vendor.xiaomi.hardware.mlipay@1.1 using readelf -d + `m check-vintf-all`.
 DEVICE_FRAMEWORK_MANIFEST_FILE := device/xiaomi/sdm660-common/framework_manifest.xml
 DEVICE_MANIFEST_FILE := \
-    device/xiaomi/sdm660-common/manifest.xml \
+    device/xiaomi/tulip/vintf/manifest_pure_aosp.xml \
     device/xiaomi/twolip/configs/manifest.xml
 DEVICE_MATRIX_FILE := device/xiaomi/sdm660-common/compatibility_matrix.xml
 
@@ -148,6 +149,7 @@ WPA_SUPPLICANT_VERSION := VER_0_8_X
 # Explicitly disable optional LineageOS-era ANT+ / FM flags in pure AOSP default
 BOARD_ANT_WIRELESS_DEVICE :=
 BOARD_HAVE_QCOM_FM := false
+BOARD_HAVE_IR := true
 
 # Project Treble & VNDK (Android 13 baseline)
 PRODUCT_FULL_TREBLE_OVERRIDE := true
