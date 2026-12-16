@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Novamp OS — Draft AOSP 13 local manifest template (Phase 2 reference)
+
+  Base AOSP manifest (initialize separately via `repo init`):
+    repo init -u https://android.googlesource.com/platform/manifest -b refs/tags/android-13.0.0_r75
+
+  STATUS: DRAFT / NOT YET SYNCED OR COMPILED.
+  Every repository and branch below was verified to exist on GitHub via API on 2026-12-16.
+  Observed commit prefixes are documented in comments; pin full 40-char SHAs after Phase 2 sync.
+
+  IMPORTANT:
+  - This manifest alone is NOT sufficient for a pure AOSP build yet.
+    Upstream device trees also reference vendor/lineage, hardware/google/interfaces,
+    hardware/google/pixel (libperfmgr), vendor/qcom/opensource/usb/etc, and vendor.lineage.* HALs.
+  - Proprietary vendor blob repos are intentionally COMMENTED OUT (ADR-0006).
+-->
+<manifest>
+  <remote name="github" fetch="https://github.com/" />
+
+  <!-- Device & common trees (upstream LineageOS uses codename "twolip" for Redmi Note 6 Pro) -->
+  <!-- Observed 2026-12-16: 5b0a7602e0 (2023-06-27) -->
+  <project
+      name="LineageOS/android_device_xiaomi_twolip"
+      path="device/xiaomi/twolip"
+      remote="github"
+      revision="lineage-20" />
+
+  <!-- Observed 2026-12-16: f90dd88e6e (2026-11-15) -->
+  <project
+      name="LineageOS/android_device_xiaomi_sdm660-common"
+      path="device/xiaomi/sdm660-common"
+      remote="github"
+      revision="lineage-20" />
+
+  <!-- Kernel source: Linux 4.19.325 (ADR-0003) -->
+  <!-- Observed 2026-12-16: 365e6cbdef (2026-11-15) -->
+  <project
+      name="LineageOS/android_kernel_xiaomi_sdm660"
+      path="kernel/xiaomi/sdm660"
+      remote="github"
+      revision="lineage-20" />
+
+  <!-- Hardware & CAF dependencies for SDM660 -->
+  <!-- Observed 2026-12-16: cf41643853 -->
+  <project
+      name="LineageOS/android_hardware_xiaomi"
+      path="hardware/xiaomi"
+      remote="github"
+      revision="lineage-20" />
+
+  <!-- Observed 2026-12-16: 49b7b27b73 -->
+  <project
+      name="LineageOS/android_device_qcom_sepolicy"
+      path="device/qcom/sepolicy-legacy-um"
+      remote="github"
+      revision="lineage-20.0-legacy-um" />
+
+  <!-- Observed 2026-12-16: b7371b2235 -->
+  <project
+      name="LineageOS/android_hardware_qcom-caf_common"
+      path="hardware/qcom-caf/common"
+      remote="github"
+      revision="lineage-20.0">
+    <linkfile src="os_pickup_aosp.mk" dest="hardware/qcom/Android.mk" />
+    <linkfile src="os_pickup_qssi.bp" dest="hardware/qcom-caf/sdm660/Android.bp" />
+    <linkfile src="os_pickup.mk" dest="hardware/qcom-caf/sdm660/Android.mk" />
+  </project>
+
+  <!-- Observed 2026-12-16: b60e29407f -->
+  <project
+      name="LineageOS/android_hardware_qcom_audio"
+      path="hardware/qcom-caf/sdm660/audio"
+      remote="github"
+      revision="lineage-20.0-caf-sdm660" />
+
+  <!-- Observed 2026-12-16: d5f439c25d -->
+  <project
+      name="LineageOS/android_hardware_qcom_display"
+      path="hardware/qcom-caf/sdm660/display"
+      remote="github"
+      revision="lineage-20.0-caf-sdm660" />
+
+  <!-- Observed 2026-12-16: f452036fef -->
+  <project
+      name="LineageOS/android_hardware_qcom_media"
+      path="hardware/qcom-caf/sdm660/media"
+      remote="github"
+      revision="lineage-20.0-caf-sdm660" />
+
+  <!-- Compatibility shims (e.g., libcamera_sdm660_shim support) -->
+  <!-- Observed 2026-12-16: 015d90baa5 -->
+  <project
+      name="LineageOS/android_hardware_lineage_compat"
+      path="hardware/lineage/compat"
+      remote="github"
+      revision="lineage-20.0" />
+
+  <!-- Blob extraction utility (free tool; does NOT include proprietary blobs) -->
+  <!-- Observed 2026-12-16: d3a36605d6 -->
+  <project
+      name="LineageOS/android_tools_extract-utils"
+      path="tools/extract-utils"
+      remote="github"
+      revision="lineage-20.0" />
+
+  <!--
+    PROPRIETARY VENDOR REPOS — INTENTIONALLY DISABLED (ADR-0006)
+    Do NOT uncomment unless you have verified legal authorization to download/use these binaries.
+    Preferred approach: extract locally from your own firmware/device with tools/extract-utils.
+
+    Observed 2026-12-16: ff07b5f9b9 (2023-02-24)
+    <project name="TheMuppets/proprietary_vendor_xiaomi_twolip"
+             path="vendor/xiaomi/twolip"
+             remote="github"
+             revision="lineage-20" />
+
+    Observed 2026-12-16: 2c042d21c1 (2026-06-11)
+    <project name="TheMuppets/proprietary_vendor_xiaomi_sdm660-common"
+             path="vendor/xiaomi/sdm660-common"
+             remote="github"
+             revision="lineage-20" />
+  -->
+</manifest>
