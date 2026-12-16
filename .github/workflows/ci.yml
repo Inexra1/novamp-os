@@ -214,13 +214,13 @@ jobs:
           if ! make -C /tmp/ksrc O="$KOUT" ARCH=arm64 CC=clang LLVM=1 \
               CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
               -j"$(nproc)" Image.gz-dtb > "$KLOG" 2>&1; then
-            err_lines=$(grep -nE '(^| )error:|fatal error:|LLVM ERROR:|undefined reference|No rule to make' "$KLOG" | head -n 45 || true)
+            err_lines=$(grep -v 'Broken pipe' "$KLOG" | grep -nE '(^| )error:|fatal error:|undefined reference|No rule to make|ld\.lld:' | head -n 45 || true)
             if [ -z "$err_lines" ]; then
-              err_lines=$(tail -n 45 "$KLOG")
+              err_lines=$(grep -v 'Broken pipe' "$KLOG" | tail -n 45)
             fi
             escaped=$(printf '%s' "$err_lines" | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
             echo "::error title=kernel Image.gz-dtb compile errors::$escaped"
-            tail -n 100 "$KLOG"
+            grep -v 'Broken pipe' "$KLOG" | tail -n 100
             exit 1
           fi
           IMG="$KOUT/arch/arm64/boot/Image.gz-dtb"
