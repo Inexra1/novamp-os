@@ -13,3 +13,4 @@ pub mod camera;
 pub mod device;
 pub mod diagnostics;
 pub mod policy;
+pub mod system_info;

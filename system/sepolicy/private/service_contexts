@@ -1,0 +1,3 @@
+# Phase 4 DRAFT service_contexts entry for novamp-diagd.
+# NOT YET COMPILED BY AOSP `checkpolicy` / `secilc`.
+org.novamp.diagnostics.INovampDiagnostics/default u:object_r:novamp_diag_service:s0

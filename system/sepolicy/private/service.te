@@ -1,0 +1,3 @@
+# Phase 4 DRAFT SELinux service type for read-only diagnostics IPC.
+# NOT YET COMPILED BY AOSP `checkpolicy` / `secilc`.
+type novamp_diag_service, service_manager_type;

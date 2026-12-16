@@ -1,0 +1,7 @@
+# Phase 4 DRAFT client access for NovampSettings and NovampMonitor only.
+# Restrict with signature permission org.novamp.permission.READ_DIAGNOSTICS in app manifests.
+# NOT YET COMPILED BY AOSP `checkpolicy` / `secilc`.
+
+# Placeholder: replace with dedicated app seapp_contexts domains once apps ship on system_ext.
+# allow novamp_diag_client novamp_diag_service:service_manager find;
+# binder_call(novamp_diag_client, novamp_diagd)

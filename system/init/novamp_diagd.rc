@@ -1,0 +1,20 @@
+#
+# Copyright (C) 2026 Novamp OS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Phase 4 DRAFT init script for the unprivileged read-only diagnostics Binder service.
+# - Runs under `user system` / `group system readproc` (NEVER root).
+# - Zero background polling; responds on demand to Binder IPC only.
+# - Never writes to /proc/sys/vm/*, lmkd, or CPU governors.
+#
+# Install to /system_ext/etc/init/novamp_diagd.rc once novamp-diagd compiles under Soong.
+#
+
+service novamp_diagd /system_ext/bin/novamp-diagd
+    interface aidl org.novamp.diagnostics.INovampDiagnostics/default
+    class late_start
+    user system
+    group system readproc
+    disabled
+    oneshot
+    # Switch from disabled/oneshot to persistent on-demand only after Phase 5 SELinux audit.

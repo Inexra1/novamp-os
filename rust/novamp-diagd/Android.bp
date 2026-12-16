@@ -1,0 +1,26 @@
+// Copyright 2026 Novamp OS Contributors
+// SPDX-License-Identifier: Apache-2.0
+//
+// Phase 4 Soong-only blueprint for the unprivileged read-only Rust Binder daemon.
+// Intentionally NOT a Cargo workspace member because `binder` (`libbinder_rs`) and
+// `org.novamp.diagnostics-rust` exist only inside AOSP 13 Soong.
+//
+// STATUS: DRAFT — NOT YET COMPILED BY `soong_ui` (no AOSP 13 build host available).
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+rust_binary {
+    name: "novamp-diagd",
+    srcs: ["src/main.rs"],
+    edition: "2021",
+    system_ext_specific: true,
+    rustlibs: [
+        "libbinder_rs",
+        "libnovamp_core",
+        "org.novamp.diagnostics-rust",
+    ],
+    lints: "android",
+    clippy_lints: "android",
+}

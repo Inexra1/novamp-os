@@ -18,6 +18,7 @@ use novamp_core::camera::{
 use novamp_core::device::{DeviceProfile, REDMI_NOTE_6_PRO};
 use novamp_core::diagnostics::{read_loadavg, read_meminfo, LoadAverage, MemInfo};
 use novamp_core::policy::{MemoryAssessment, MemoryPolicy};
+use novamp_core::system_info::{read_max_thermal_millicelsius, read_proc_stat_cpu};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OutputFormat {
@@ -31,6 +32,8 @@ struct CliOptions {
     camera_profiles: bool,
     meminfo_path: PathBuf,
     loadavg_path: PathBuf,
+    stat_path: PathBuf,
+    thermal_dir: PathBuf,
     format: OutputFormat,
 }
 
@@ -41,6 +44,8 @@ impl Default for CliOptions {
             camera_profiles: false,
             meminfo_path: PathBuf::from("/proc/meminfo"),
             loadavg_path: PathBuf::from("/proc/loadavg"),
+            stat_path: PathBuf::from("/proc/stat"),
+            thermal_dir: PathBuf::from("/sys/class/thermal"),
             format: OutputFormat::Text,
         }
     }
@@ -49,7 +54,7 @@ impl Default for CliOptions {
 fn print_usage() {
     println!(
         "\
-novamp-diag — read-only diagnostics CLI for Novamp OS (Phase 3)
+novamp-diag — read-only diagnostics CLI for Novamp OS (Phase 4)
 
 USAGE:
     novamp-diag [OPTIONS]
@@ -59,6 +64,8 @@ OPTIONS:
     --camera-profiles  Print static SDM636/tulip camera sensor & encoder budget metadata
     --meminfo <PATH>   Read meminfo from PATH instead of /proc/meminfo
     --loadavg <PATH>   Read loadavg from PATH instead of /proc/loadavg
+    --stat <PATH>      Read aggregate CPU ticks from PATH instead of /proc/stat
+    --thermal-dir <P>  Scan thermal_zone*/temp under P instead of /sys/class/thermal
     --format <FORMAT>  Output format: text (default) or json
     -h, --help         Show this help text"
     );
@@ -86,6 +93,18 @@ where
                     .next()
                     .ok_or_else(|| "missing value for --loadavg".to_string())?;
                 opts.loadavg_path = PathBuf::from(path);
+            }
+            "--stat" => {
+                let path = iter
+                    .next()
+                    .ok_or_else(|| "missing value for --stat".to_string())?;
+                opts.stat_path = PathBuf::from(path);
+            }
+            "--thermal-dir" => {
+                let path = iter
+                    .next()
+                    .ok_or_else(|| "missing value for --thermal-dir".to_string())?;
+                opts.thermal_dir = PathBuf::from(path);
             }
             "--format" => {
                 let value = iter
@@ -155,10 +174,20 @@ fn format_report_text(
     mem: &MemInfo,
     assessment: &MemoryAssessment,
     load: &LoadAverage,
+    cpu_total_ticks: Option<u64>,
+    max_thermal_mc: Option<i32>,
 ) -> String {
     let swap_line = match assessment.swap_used_percent {
         Some(pct) => format!("{pct:.1}%"),
         None => "disabled".to_string(),
+    };
+    let cpu_line = match cpu_total_ticks {
+        Some(ticks) => ticks.to_string(),
+        None => "unavailable".to_string(),
+    };
+    let thermal_line = match max_thermal_mc {
+        Some(mc) => format!("{mc}mC"),
+        None => "unavailable".to_string(),
     };
     format!(
         "{}\n\
@@ -172,7 +201,9 @@ load_1m={:.2}\n\
 load_5m={:.2}\n\
 load_15m={:.2}\n\
 runnable_entities={}/{}\n\
-last_pid={}",
+last_pid={}\n\
+cpu_total_ticks={}\n\
+max_thermal={}",
         format_device_text(profile),
         mem.total_kib,
         mem.available_kib,
@@ -186,6 +217,8 @@ last_pid={}",
         load.runnable_entities,
         load.total_entities,
         load.last_pid,
+        cpu_line,
+        thermal_line,
     )
 }
 
@@ -211,13 +244,23 @@ fn format_report_json(
     mem: &MemInfo,
     assessment: &MemoryAssessment,
     load: &LoadAverage,
+    cpu_total_ticks: Option<u64>,
+    max_thermal_mc: Option<i32>,
 ) -> String {
     let swap_json = match assessment.swap_used_percent {
         Some(pct) => format!("{pct:.2}"),
         None => "null".to_string(),
     };
+    let cpu_json = match cpu_total_ticks {
+        Some(ticks) => ticks.to_string(),
+        None => "null".to_string(),
+    };
+    let thermal_json = match max_thermal_mc {
+        Some(mc) => mc.to_string(),
+        None => "null".to_string(),
+    };
     format!(
-        "{{\n  \"target\": {{\n    \"vendor\": \"{}\",\n    \"model\": \"{}\",\n    \"codename\": \"{}\",\n    \"upstream_lineage_codename\": \"{}\",\n    \"aosp_tag\": \"{}\",\n    \"kernel_line\": \"{}\"\n  }},\n  \"memory\": {{\n    \"total_kib\": {},\n    \"available_kib\": {},\n    \"used_kib\": {},\n    \"available_percent\": {:.2},\n    \"swap_used_percent\": {},\n    \"pressure\": \"{}\",\n    \"recommended_action\": \"{}\"\n  }},\n  \"loadavg\": {{\n    \"one_min\": {:.2},\n    \"five_min\": {:.2},\n    \"fifteen_min\": {:.2},\n    \"runnable_entities\": {},\n    \"total_entities\": {},\n    \"last_pid\": {}\n  }}\n}}",
+        "{{\n  \"target\": {{\n    \"vendor\": \"{}\",\n    \"model\": \"{}\",\n    \"codename\": \"{}\",\n    \"upstream_lineage_codename\": \"{}\",\n    \"aosp_tag\": \"{}\",\n    \"kernel_line\": \"{}\"\n  }},\n  \"memory\": {{\n    \"total_kib\": {},\n    \"available_kib\": {},\n    \"used_kib\": {},\n    \"available_percent\": {:.2},\n    \"swap_used_percent\": {},\n    \"pressure\": \"{}\",\n    \"recommended_action\": \"{}\"\n  }},\n  \"loadavg\": {{\n    \"one_min\": {:.2},\n    \"five_min\": {:.2},\n    \"fifteen_min\": {:.2},\n    \"runnable_entities\": {},\n    \"total_entities\": {},\n    \"last_pid\": {}\n  }},\n  \"system\": {{\n    \"cpu_total_ticks\": {},\n    \"max_thermal_millicelsius\": {}\n  }}\n}}",
         json_escape(profile.vendor),
         json_escape(profile.model),
         json_escape(profile.codename),
@@ -237,6 +280,8 @@ fn format_report_json(
         load.runnable_entities,
         load.total_entities,
         load.last_pid,
+        cpu_json,
+        thermal_json,
     )
 }
 
@@ -353,10 +398,16 @@ fn run() -> Result<(), String> {
         .map_err(|err| err.to_string())?;
     let load = read_loadavg(&opts.loadavg_path)
         .map_err(|err| format!("{}: {err}", opts.loadavg_path.display()))?;
+    let cpu_total = read_proc_stat_cpu(&opts.stat_path).map(|s| s.total_ticks);
+    let max_thermal = read_max_thermal_millicelsius(&opts.thermal_dir);
 
     let output = match opts.format {
-        OutputFormat::Text => format_report_text(profile, &mem, &assessment, &load),
-        OutputFormat::Json => format_report_json(profile, &mem, &assessment, &load),
+        OutputFormat::Text => {
+            format_report_text(profile, &mem, &assessment, &load, cpu_total, max_thermal)
+        }
+        OutputFormat::Json => {
+            format_report_json(profile, &mem, &assessment, &load, cpu_total, max_thermal)
+        }
     };
     println!("{output}");
     Ok(())
@@ -399,10 +450,12 @@ mod tests {
             .expect("meminfo fixture");
         let load = parse_loadavg("0.50 0.25 0.10 1/200 42").expect("loadavg fixture");
         let assessment = MemoryPolicy::default().evaluate(&mem).expect("policy");
-        let json = format_report_json(&REDMI_NOTE_6_PRO, &mem, &assessment, &load);
+        let json = format_report_json(&REDMI_NOTE_6_PRO, &mem, &assessment, &load, Some(100), None);
         assert!(json.contains("\"codename\": \"tulip\""));
         assert!(json.contains("\"pressure\": \"normal\""));
         assert!(json.contains("\"swap_used_percent\": null"));
+        assert!(json.contains("\"cpu_total_ticks\": 100"));
+        assert!(json.contains("\"max_thermal_millicelsius\": null"));
     }
 
     #[test]

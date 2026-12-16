@@ -1,0 +1,18 @@
+# Phase 4 DRAFT enforcing domain for read-only novamp-diagd.
+# Strict least privilege: NO permissive, NO kill, NO sys_admin, NO /proc/sys writes.
+# NOT YET COMPILED BY AOSP `checkpolicy` / `secilc`.
+
+type novamp_diagd, domain;
+type novamp_diagd_exec, system_file_type, exec_type, file_type;
+
+init_daemon_domain(novamp_diagd)
+binder_use(novamp_diagd)
+binder_service(novamp_diagd)
+add_service(novamp_diagd, novamp_diag_service)
+
+# Read-only proc & thermal sysfs snapshots (verify exact labels on booted AOSP 13 kernel!)
+allow novamp_diagd proc_meminfo:file r_file_perms;
+allow novamp_diagd proc_loadavg:file r_file_perms;
+allow novamp_diagd proc_stat:file r_file_perms;
+allow novamp_diagd sysfs_thermal:dir r_dir_perms;
+allow novamp_diagd sysfs_thermal:file r_file_perms;
