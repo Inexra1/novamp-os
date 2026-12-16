@@ -1,0 +1,34 @@
+# Rust / Cargo build outputs
+/rust/target/
+target/
+**/*.rs.bk
+
+# AOSP / Android build & repo workspace artifacts
+/.repo/
+/out/
+*.img
+*.zip
+*.tgz
+*.tar.gz
+*.tar.xz
+*.mbn
+*.elf
+
+# Proprietary vendor blobs (must NOT be committed without authorization)
+/vendor/xiaomi/*/proprietary/
+/vendor/xiaomi/*/*.mk
+/vendor/xiaomi/*/*.bp
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Editors / OS metadata
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
