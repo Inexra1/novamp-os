@@ -203,6 +203,11 @@ jobs:
           KOUT=/tmp/kout
           KLOG=/tmp/kbuild.log
           mkdir -p "$KOUT"
+          # Real Phase 5 compile fix: camera_v2-legacy/**/Makefile omits $(srctree)/ and -legacy
+          # suffix, breaking out-of-tree O= builds on tulip (CONFIG_MSMB_CAMERA_LEGACY=y).
+          find /tmp/ksrc/drivers/media/platform/msm/camera_v2-legacy \
+            -name Makefile -exec sed -i \
+            's|-Idrivers/media/platform/msm/camera_v2\(/\| \|$\)|-I$(srctree)/drivers/media/platform/msm/camera_v2-legacy\1|g' {} +
           if ! make -C /tmp/ksrc O="$KOUT" ARCH=arm64 CC=clang LLVM=1 \
               vendor/sdm660-perf_defconfig vendor/xiaomi/sdm660.config vendor/xiaomi/tulip.config \
               > /tmp/kcfg.log 2>&1; then

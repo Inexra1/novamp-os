@@ -130,15 +130,21 @@ if [ "$SKIP_BLOBS" -eq 0 ]; then
 fi
 
 # 6. Build ARM64 kernel with AOSP Clang (pure AOSP lacks vendor/lineage/build/tasks/kernel.mk)
+# Phase 5 real-compile fix: camera_v2-legacy/**/Makefile omits $(srctree)/ and -legacy suffix
+# on -Idrivers/media/platform/msm/camera_v2, breaking out-of-tree O= builds on tulip.
 if [ -n "$PREBUILT_KERNEL" ]; then
   KERNEL_IMG="$PREBUILT_KERNEL"
 else
   KERNEL_OUT="$AOSP_DIR/out/novamp-kernel"
   KERNEL_IMG="$KERNEL_OUT/arch/arm64/boot/Image.gz-dtb"
   if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[dry-run] fix camera_v2-legacy/**/Makefile -Idrivers/... -> -I\$(srctree)/drivers/.../camera_v2-legacy"
     echo "[dry-run] make -C $AOSP_DIR/kernel/xiaomi/sdm660 O=$KERNEL_OUT ARCH=arm64 CC=clang LLVM=1 vendor/sdm660-perf_defconfig vendor/xiaomi/sdm660.config vendor/xiaomi/tulip.config"
     echo "[dry-run] make -C $AOSP_DIR/kernel/xiaomi/sdm660 O=$KERNEL_OUT ARCH=arm64 CC=clang LLVM=1 -j$JOBS Image.gz-dtb modules"
   else
+    find "$AOSP_DIR/kernel/xiaomi/sdm660/drivers/media/platform/msm/camera_v2-legacy" \
+      -name Makefile -exec sed -i \
+      's|-Idrivers/media/platform/msm/camera_v2\(/\| \|$\)|-I$(srctree)/drivers/media/platform/msm/camera_v2-legacy\1|g' {} +
     CLANG_DIR="$(find "$AOSP_DIR/prebuilts/clang/host/linux-x86" -maxdepth 1 -type d -name 'clang-r*' | sort | tail -n 1)"
     export PATH="$CLANG_DIR/bin:$PATH"
     make -C "$AOSP_DIR/kernel/xiaomi/sdm660" O="$KERNEL_OUT" ARCH=arm64 CC=clang LLVM=1 \

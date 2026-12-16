@@ -12,6 +12,8 @@
 | **SELinux labels & `file_contexts`** | `LineageOS/android_system_sepolicy` (`lineage-20.0`, A13) `public/file.te` & `attributes` | `proc_meminfo`, `proc_loadavg`, `proc_stat`, `sysfs_thermal` confirmed. Added missing **`system/sepolicy/private/file_contexts`**, **`coredomain`** on `novamp_diagd`, **`SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS`** in `BoardConfig.mk`, and **`system/init/Android.bp`**. |
 | **Keymaster & `mlipay@1.1` evidence** | `twolip/configs/manifest.xml`, `twolip/proprietary-files.txt`, `sdm660-common/proprietary-files.txt` | `twolip` ships & declares `keymaster@3.0-service-qti` (`target-level="3"`); `sdm660-common` ships `libkeymaster{deviceutils,provision,utils}.so` + `mlipayd@1.1` + `keymaster@4.0.vendor` HIDL lib. **Cannot strip until real blob `readelf -d` + `m check-vintf-all` run.** |
 | **`BoardConfigCommon.mk:161` finding** | `sdm660-common/BoardConfigCommon.mk` | Hard-includes `vendor/xiaomi/sdm660-common/BoardConfigVendor.mk` (not `-include`). Extract blobs before running Kati / `lunch`. |
+| **`INovampDiagnostics.aidl` API 33 `aidl` catch** | Real SDK `build-tools/33.0.1/aidl --lang=java` | Caught premature `*/` inside `thermal_zone*/temp` doc comment (fixed to `thermal_zoneN/temp`); generated `11,560`-byte Java stub cleanly. |
+| **Upstream `camera_v2-legacy` kernel bug** | Real ARM64 Clang 21.1.8 compile of `kernel_xiaomi_sdm660` (`365e6cbd`) | `camera_v2-legacy/**/Makefile` omits `$(srctree)/` and `-legacy` on `-Idrivers/media/platform/msm/camera_v2`, causing `fatal error: 'msm.h' file not found` during out-of-tree `O=` builds when `CONFIG_MSMB_CAMERA_LEGACY=y`. Workaround wired into `novamp_build_rom.sh` and CI. |
 
 ## Build-host evaluation (no paid infrastructure provisioned)
 
