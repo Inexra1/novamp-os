@@ -1,0 +1,4 @@
+# Phase 5 SELinux file_contexts for novamp-diagd (system_ext partition).
+# Required so init transitions /system_ext/bin/novamp-diagd into u:r:novamp_diagd:s0.
+# NOT YET COMPILED BY AOSP `checkpolicy` / `secilc` / `sefcontext_compile`.
+/system_ext/bin/novamp-diagd    u:object_r:novamp_diagd_exec:s0

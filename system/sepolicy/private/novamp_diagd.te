@@ -1,8 +1,9 @@
-# Phase 4 DRAFT enforcing domain for read-only novamp-diagd.
+# Phase 5 enforcing domain for read-only novamp-diagd (system_ext coredomain).
 # Strict least privilege: NO permissive, NO kill, NO sys_admin, NO /proc/sys writes.
-# NOT YET COMPILED BY AOSP `checkpolicy` / `secilc`.
+# Types proc_meminfo, proc_loadavg, proc_stat, sysfs_thermal verified against Android 13
+# public/file.te; NOT YET COMPILED BY AOSP `checkpolicy` / `secilc`.
 
-type novamp_diagd, domain;
+type novamp_diagd, domain, coredomain;
 type novamp_diagd_exec, system_file_type, exec_type, file_type;
 
 init_daemon_domain(novamp_diagd)

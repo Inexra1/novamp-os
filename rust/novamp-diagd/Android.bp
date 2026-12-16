@@ -21,6 +21,9 @@ rust_binary {
         "libnovamp_core",
         "org.novamp.diagnostics-rust",
     ],
+    required: [
+        "novamp_diagd.rc",
+    ],
     lints: "android",
     clippy_lints: "android",
 }

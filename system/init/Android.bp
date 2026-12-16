@@ -1,0 +1,16 @@
+// Copyright (C) 2026 Novamp OS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+// Phase 5 Soong blueprint packaging novamp_diagd.rc under /system_ext/etc/init/.
+// NOT YET COMPILED BY `soong_ui`.
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+prebuilt_etc {
+    name: "novamp_diagd.rc",
+    src: "novamp_diagd.rc",
+    sub_dir: "init",
+    system_ext_specific: true,
+}
