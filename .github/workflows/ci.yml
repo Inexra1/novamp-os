@@ -173,9 +173,9 @@ jobs:
           echo "::notice title=NovampMedia APK audit OK::size=${apk_bytes} bytes sha256=${apk_sha} perms=${perms}"
 
   kernel-arm64-clang:
-    name: Kernel ARM64 Clang config + Image.gz-dtb build (365e6cbd)
+    name: Kernel ARM64 Clang 14 (r450784d) Image.gz-dtb + modules (365e6cbd)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -185,11 +185,45 @@ jobs:
           specs="cpus=$(nproc) ram=$(free -h | awk '/Mem:/{print $2}') disk_avail=$(df -h / | awk 'NR==2{print $4}')"
           echo "$specs"
           sudo apt-get update -qq
-          sudo apt-get install -y -qq bc bison build-essential flex libelf-dev libssl-dev cpio clang lld llvm gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi > /dev/null
-          cc_ver=$(clang --version | head -n 1)
-          echo "::notice title=Kernel runner specs::${specs} | ${cc_ver}"
+          sudo apt-get install -y -qq bc bison build-essential flex libelf-dev libssl-dev cpio kmod curl tar xz-utils python3 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi > /dev/null
+          echo "::notice title=Kernel runner specs::${specs}"
 
-      - name: Shallow fetch pinned kernel_xiaomi_sdm660 (365e6cbd)
+      - name: Fetch AOSP 13 pinned Clang toolchain (Approach A, clang-r450784d / 14.0.6)
+        run: |
+          CLANG_ROOT=/tmp/aosp-clang
+          mkdir -p "$CLANG_ROOT"
+          chosen=""
+          for ver in clang-r450784d clang-r450784e clang-r450784c; do
+            url="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-13.0.0_r75/${ver}.tar.gz"
+            echo "Trying $url ..."
+            if curl -fsSL --retry 2 --max-time 180 "$url" -o /tmp/clang.tgz; then
+              tar -xzf /tmp/clang.tgz -C "$CLANG_ROOT"
+              rm -f /tmp/clang.tgz
+              if [ -x "$CLANG_ROOT/bin/clang" ]; then
+                chosen="$ver (android-13.0.0_r75)"
+                break
+              fi
+            fi
+            rm -f /tmp/clang.tgz
+          done
+          if [ -z "$chosen" ]; then
+            echo "::warning title=AOSP Clang tarball unavailable::Falling back to apt clang-14 (Approach A fallback)"
+            sudo apt-get install -y -qq clang-14 lld-14 llvm-14 > /dev/null
+            mkdir -p "$CLANG_ROOT/bin"
+            for tool in clang clang++ ld.lld llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readelf llvm-strip; do
+              if command -v "${tool}-14" >/dev/null 2>&1; then
+                ln -sf "$(command -v "${tool}-14")" "$CLANG_ROOT/bin/$tool"
+              fi
+            done
+            chosen="apt-clang-14"
+          fi
+          echo "$CLANG_ROOT/bin" >> "$GITHUB_PATH"
+          cc_ver=$("$CLANG_ROOT/bin/clang" --version | head -n 1)
+          lld_ver=$("$CLANG_ROOT/bin/ld.lld" --version 2>/dev/null | head -n 1 || echo "n/a")
+          echo "source=${chosen} | ${cc_ver} | ${lld_ver}"
+          echo "::notice title=Kernel Clang toolchain::source=${chosen} | ${cc_ver} | ${lld_ver}"
+
+      - name: Shallow fetch pinned kernel_xiaomi_sdm660 (365e6cbd) & check standby Approach B patch
         run: |
           mkdir -p /tmp/ksrc
           git -C /tmp/ksrc init -q
@@ -197,14 +231,19 @@ jobs:
           git -C /tmp/ksrc fetch --depth=1 origin 365e6cbdef02a80f31b5b0f9629b07a3701e98dc
           git -C /tmp/ksrc checkout -q FETCH_HEAD
           python3 build/scripts/verify_kernel_config.py --kernel-dir /tmp/ksrc
+          # Verify standby Approach B patch applies cleanly WITHOUT applying it under Approach A
+          git -C /tmp/ksrc apply --check "$GITHUB_WORKSPACE/kernel/xiaomi/tulip/patches/0001-camera-v2-legacy-vm-fault-t.patch"
+          echo "::notice title=Approach B patch dry-run OK::0001-camera-v2-legacy-vm-fault-t.patch applies cleanly (NOT applied under Approach A)"
 
-      - name: Configure and compile ARM64 Image.gz-dtb with Clang/LLVM
+      - name: Configure and compile strict ARM64 Image.gz-dtb + modules (no -Wno-error)
         run: |
           KOUT=/tmp/kout
-          KLOG=/tmp/kbuild.log
-          mkdir -p "$KOUT"
-          # Real Phase 5 compile fix: camera_v2-legacy/**/Makefile omits $(srctree)/ and -legacy
-          # suffix, breaking out-of-tree O= builds on tulip (CONFIG_MSMB_CAMERA_LEGACY=y).
+          KART=/tmp/kartifacts
+          KLOG="$KART/build.log"
+          mkdir -p "$KOUT" "$KART"
+          # Required out-of-tree O= fix: all 25 camera_v2-legacy Makefiles omit $(srctree)/
+          # on -Idrivers/... and omit -legacy on camera_v2 (tulip sets CONFIG_MSMB_CAMERA_LEGACY=y).
+          # Notice: msm_isp.c and msm_isp40.c remain UNPATCHED under Approach A (clang-r450784d).
           find /tmp/ksrc/drivers/media/platform/msm/camera_v2-legacy \
             -name Makefile -exec sed -i -E \
             -e 's#-Idrivers/media/platform/msm/camera_v2(/|[[:space:]]|$)#-I$(srctree)/drivers/media/platform/msm/camera_v2-legacy\1#g' \
@@ -213,33 +252,55 @@ jobs:
             echo "::error title=camera_v2-legacy sed check failed::Unpatched -Idrivers/ include paths remain"
             exit 1
           fi
-          cat /tmp/ksrc/drivers/media/platform/msm/camera_v2-legacy/common/Makefile
+          clang --version | head -n 1 > "$KART/compiler.txt"
           if ! make -C /tmp/ksrc O="$KOUT" ARCH=arm64 CC=clang LLVM=1 \
               vendor/sdm660-perf_defconfig vendor/xiaomi/sdm660.config vendor/xiaomi/tulip.config \
-              > /tmp/kcfg.log 2>&1; then
-            escaped=$(tail -n 60 /tmp/kcfg.log | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+              > "$KART/defconfig.log" 2>&1; then
+            escaped=$(tail -n 60 "$KART/defconfig.log" | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
             echo "::error title=kernel defconfig failure::$escaped"
-            cat /tmp/kcfg.log
+            cat "$KART/defconfig.log"
             exit 1
           fi
-          # Ubuntu clang 21.1.8 promotes legacy 4.19 style warnings (e.g. msm_isp40.c:242
-          # -Wmisleading-indentation) to -Werror; pass -Wno-error for CI Clang-21 check ONLY
-          # (fatal/syntax/header/link errors still fail). Strict Clang 14 build runs in AOSP.
+          cp "$KOUT/.config" "$KART/kernel.config"
+          python3 build/scripts/verify_kernel_config.py --dot-config "$KOUT/.config"
           if ! make -C /tmp/ksrc O="$KOUT" ARCH=arm64 CC=clang LLVM=1 \
               CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-              KCFLAGS="-Wno-error" \
-              -j"$(nproc)" Image.gz-dtb > "$KLOG" 2>&1; then
+              -j"$(nproc)" Image.gz-dtb modules > "$KLOG" 2>&1; then
             err_lines=$(grep -v 'Broken pipe' "$KLOG" | grep -nE '(^| )error:|fatal error:|undefined reference|No rule to make|ld\.lld:' | head -n 45 || true)
             if [ -z "$err_lines" ]; then
               err_lines=$(grep -v 'Broken pipe' "$KLOG" | tail -n 45)
             fi
             escaped=$(printf '%s' "$err_lines" | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
-            echo "::error title=kernel Image.gz-dtb compile errors::$escaped"
+            echo "::error title=kernel Image.gz-dtb + modules compile errors::$escaped"
             grep -v 'Broken pipe' "$KLOG" | tail -n 100
             exit 1
           fi
-          IMG="$KOUT/arch/arm64/boot/Image.gz-dtb"
-          img_bytes=$(stat -c%s "$IMG")
-          img_sha=$(sha256sum "$IMG" | awk '{print $1}')
+          cp "$KOUT/arch/arm64/boot/Image.gz-dtb" "$KART/"
+          cp "$KOUT/arch/arm64/boot/Image.gz" "$KART/"
+          find "$KOUT/arch/arm64/boot/dts" -type f \( -name '*tulip*.dtb' -o -name '*.dtbo' \) -exec cp {} "$KART/" \;
+          find "$KOUT" -type f -name '*.ko' | sort > "$KART/modules.list"
+          while IFS= read -r ko; do
+            cp "$ko" "$KART/"
+            if [ "$(basename "$ko")" = "wlan.ko" ]; then
+              modinfo "$ko" > "$KART/modinfo-wlan.txt" || true
+              cat "$KART/modinfo-wlan.txt"
+            fi
+          done < "$KART/modules.list"
+          (cd "$KART" && sha256sum Image.gz-dtb Image.gz ./*.dtb ./*.ko 2>/dev/null || true) > "$KART/checksums.txt"
+          cat "$KART/checksums.txt"
+          img_bytes=$(stat -c%s "$KART/Image.gz-dtb")
+          img_sha=$(sha256sum "$KART/Image.gz-dtb" | awk '{print $1}')
+          dtb_info=$(ls -1 "$KART"/*.dtb 2>/dev/null | xargs -r -n1 basename | tr '\n' ',' || echo "none")
+          dtbo_cnt=$(find "$KART" -name '*.dtbo' | wc -l)
+          ko_info=$(ls -1 "$KART"/*.ko 2>/dev/null | xargs -r -n1 basename | tr '\n' ',' || echo "none")
           warn_cnt=$(grep -v 'Broken pipe' "$KLOG" | grep -c 'warning:' || true)
-          echo "::notice title=Kernel Image.gz-dtb compiled OK::size=${img_bytes} bytes sha256=${img_sha} warnings=${warn_cnt} KCFLAGS=-Wno-error clang=$(clang --version | head -n 1)"
+          wlan_sha=$( [ -f "$KART/wlan.ko" ] && sha256sum "$KART/wlan.ko" | awk '{print $1}' || echo "MISSING" )
+          echo "::notice title=Kernel Image.gz-dtb + modules OK::size=${img_bytes} sha256=${img_sha} dtb=${dtb_info} dtbo_count=${dtbo_cnt} modules=${ko_info} wlan_sha256=${wlan_sha} warnings=${warn_cnt} clang=$(cat "$KART/compiler.txt")"
+
+      - name: Upload kernel logs, .config, checksums, and build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tulip-kernel-4.19.325-clang14
+          path: /tmp/kartifacts
+          retention-days: 14

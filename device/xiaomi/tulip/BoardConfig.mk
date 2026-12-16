@@ -140,6 +140,11 @@ PRODUCT_PUBLIC_SEPOLICY_DIRS += device/xiaomi/sdm660-common/sepolicy/public
 SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += vendor/novamp/system/sepolicy/private
 
 # Wi-Fi (qca_cld3)
+# Phase 6 upstream check: qcacld-3.0/Kbuild sets MODNAME := wlan -> builds wlan.ko (NOT qca_cld3_wlan.ko).
+# sdm660-common/rootdir/etc/init.target.rc:100 runs `insmod /vendor/lib/modules/wlan.ko`.
+# sdm660-common/Android.mk:13-25 symlinks /vendor/firmware/wlan/qca_cld/{WCNSS_qcom_cfg.ini,wlan_mac.bin}.
+# twolip/proprietary-files.txt:685 ships vendor/bin/cnss-daemon (from jasmine V11.0.8.0.QDIMIXM).
+# In pure AOSP (no kernel.mk), novamp_build_rom.sh passes built *.ko via BOARD_VENDOR_KERNEL_MODULES.
 BOARD_WLAN_DEVICE := qcwcn
 BOARD_HOSTAPD_DRIVER := NL80211
 BOARD_HOSTAPD_PRIVATE_LIB := lib_driver_cmd_$(BOARD_WLAN_DEVICE)

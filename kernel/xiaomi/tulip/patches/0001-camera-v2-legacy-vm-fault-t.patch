@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Novamp OS Project <novamp@example.invalid>
+Date: Wed, 16 Dec 2026 00:00:00 +0000
+Subject: [PATCH] msm: camera_v2-legacy: use vm_fault_t return type for isp_vma_fault
+
+Standby Approach B compatibility patch for Clang 16+/21+ builds of
+LineageOS/android_kernel_xiaomi_sdm660 @ 365e6cbdef02a80f31b5b0f9629b07a3701e98dc.
+
+NOT applied when building with AOSP 13's pinned clang-r450784d (14.0.6)
+if Approach A succeeds cleanly without modifying upstream source.
+
+In Linux 4.19.325:
+  - include/linux/mm_types.h:641 defines `typedef __bitwise unsigned int vm_fault_t;`
+  - include/linux/mm.h:487 declares `vm_fault_t (*fault)(struct vm_fault *vmf);`
+  - drivers/media/platform/msm/camera_v2/isp/msm_isp.c:455 already uses
+    `static vm_fault_t isp_vma_fault(struct vm_fault *vmf)` returning 0.
+
+camera_v2-legacy/isp/msm_isp.c:467 missed that conversion, causing
+-Wincompatible-function-pointer-types (default error in Clang 16+/21+) at
+line 492 (`.fault = isp_vma_fault`).
+
+Signed-off-by: Novamp OS Project <novamp@example.invalid>
+---
+ drivers/media/platform/msm/camera_v2-legacy/isp/msm_isp.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/media/platform/msm/camera_v2-legacy/isp/msm_isp.c b/drivers/media/platform/msm/camera_v2-legacy/isp/msm_isp.c
+index 0000000..1111111 100644
+--- a/drivers/media/platform/msm/camera_v2-legacy/isp/msm_isp.c
++++ b/drivers/media/platform/msm/camera_v2-legacy/isp/msm_isp.c
+@@ -464,7 +464,7 @@ static void isp_vma_close(struct vm_area_struct *vma)
+ 	pr_debug("%s: close called\n", __func__);
+ }
+ 
+-static int isp_vma_fault(struct vm_fault *vmf)
++static vm_fault_t isp_vma_fault(struct vm_fault *vmf)
+ {
+ 	struct page *page;
+ 	struct vfe_device *vfe_dev = vmf->vma->vm_private_data;
+-- 
+2.39.0

@@ -22,7 +22,7 @@ git -C device/xiaomi/twolip        apply "$NOVAMP_DIR/device/xiaomi/tulip/patche
 
 ## Phase 5 upstream findings (no extra patches committed yet)
 
-- **`BoardConfigCommon.mk:161`** hard-includes `vendor/xiaomi/sdm660-common/BoardConfigVendor.mk` (NOT `-include`). Extract vendor blobs before invoking Kati / `lunch`.
+- **`sdm660-common/BoardConfigCommon.mk:159` and `twolip/BoardConfig.mk:56`** hard-include `vendor/xiaomi/sdm660-common/BoardConfigVendor.mk` and `vendor/xiaomi/twolip/BoardConfigVendor.mk` (NOT `-include`). Extract vendor blobs before invoking Kati / `lunch`.
 - **`hardware/qcom-caf/common/os_pickup_aosp.mk`** includes `hardware/qcom/keymaster/Android.mk` when `BOARD_USES_QCOM_HARDWARE=true`.
 - **`sdm660-perf_defconfig`** sets `CONFIG_LTO_CLANG=y` and **`sdm660.config`** sets `CONFIG_QCA_CLD_WLAN=m` (loadable Wi-Fi module; must be packaged into `/vendor/lib/modules/`). Pure AOSP has no `vendor/lineage/build/tasks/kernel.mk`, so compile `Image.gz-dtb` with `clang` first and pass `TARGET_PREBUILT_KERNEL`.
 - **`device/xiaomi/tulip/sdm660_pure_aosp.mk`** and **`vintf/manifest_pure_aosp.xml`** already remove `ANT+`, `XiaomiDoze`, `FM2`, `IFAAService`, `LiveDisplay`, `overlay-lineage`, and `Trust`.

@@ -1,0 +1,18 @@
+# `kernel/xiaomi/tulip/patches/` — Upstream Kernel Compatibility Patches
+
+Applies only to `LineageOS/android_kernel_xiaomi_sdm660` (`lineage-20` @ `365e6cbdef02a80f31b5b0f9629b07a3701e98dc`, Linux `4.19.325`).
+
+## Approach A (preferred): AOSP 13 pinned Clang (`clang-r450784d` / 14.0.6)
+
+Per `build/soong/cc/config/global.go` (`LineageOS/android_build_soong` `lineage-20.0`), AOSP 13 defaults to **`clang-r450784d`** (`14.0.6`). CI and `build/scripts/novamp_build_rom.sh` prefer this exact toolchain **without** patching `msm_isp.c` or `msm_isp40.c` and **without** passing `-Wno-error`.
+
+## Out-of-tree `O=` Makefile include fix (required for `tulip` `CONFIG_MSMB_CAMERA_LEGACY=y`)
+
+All 25 `Makefile`s under `drivers/media/platform/msm/camera_v2-legacy/` omit `$(srctree)/` on `-Idrivers/...` (and omit `-legacy` on `camera_v2`), unlike `camera_v2/`. That breaks out-of-tree `O=` builds (`camera.c:33: 'msm.h'` and `msm_camera_tz_util.c:19: 'qseecom_kernel.h'`). Both `build/scripts/novamp_build_rom.sh` and `.github/workflows/ci.yml` normalize those flags via `sed -E` before running `make`.
+
+## Approach B (standby patch): `0001-camera-v2-legacy-vm-fault-t.patch`
+
+- **When to apply:** Only if compiling with Clang 16+/21+ (or upgrading away from `clang-r450784d`) where `-Wincompatible-function-pointer-types` is an error by default.
+- **Why it is safe:** `include/linux/mm_types.h:641` defines `typedef __bitwise unsigned int vm_fault_t;`, `include/linux/mm.h:487` declares `vm_fault_t (*fault)(struct vm_fault *vmf);`, and `camera_v2/isp/msm_isp.c:455` (non-legacy) already uses `static vm_fault_t isp_vma_fault(struct vm_fault *vmf)` returning `0`.
+- **Preserves return semantics:** `return 0;` is valid for `vm_fault_t` (no fault error flags); no pointer cast and no global diagnostic suppression.
+- **Not applied automatically** when Approach A (`clang-r450784d`) succeeds without modifying upstream source.

@@ -20,6 +20,8 @@ import sys
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 REQUIRED_OPTIONS = {
+    "CONFIG_ARM64": "y",
+    "CONFIG_MODULES": "y",
     "CONFIG_LTO_CLANG": "y",
     "CONFIG_BUILD_ARM64_APPENDED_DTB_IMAGE": "y",
     "CONFIG_MACH_XIAOMI_TULIP": "y",
@@ -35,6 +37,12 @@ REQUIRED_OPTIONS = {
     "CONFIG_QCA_CLD_WLAN": "m",
     "CONFIG_TOUCHSCREEN_NVT_A": "y",
     "CONFIG_TOUCHSCREEN_FOCAL_FT8719_E7T": "y",
+}
+
+# Checked only on generated .config (resolved through Kconfig dependencies).
+GENERATED_DOT_CONFIG_EXTRA = {
+    "CONFIG_WLAN": "y",
+    "CONFIG_CFG80211": "y",
 }
 
 
@@ -82,9 +90,24 @@ def check_kernel_dir(kernel_dir: pathlib.Path) -> list[str]:
     merged = parse_kconfig_files(configs)
     errors: list[str] = []
     for opt, expected in REQUIRED_OPTIONS.items():
+        if opt in ("CONFIG_ARM64", "CONFIG_MODULES") and opt not in merged:
+            # Implicitly enabled by ARCH=arm64 or default Kconfig; enforced on --dot-config.
+            continue
         actual = merged.get(opt)
         if actual != expected:
             errors.append(f"Kernel option {opt}: expected '{expected}', got '{actual}'")
+    return errors
+
+
+def check_dot_config(dot_config: pathlib.Path) -> list[str]:
+    if not dot_config.exists():
+        return [f"Generated .config not found: {dot_config}"]
+    parsed = parse_kconfig_files([dot_config])
+    errors: list[str] = []
+    for opt, expected in {**REQUIRED_OPTIONS, **GENERATED_DOT_CONFIG_EXTRA}.items():
+        actual = parsed.get(opt)
+        if actual != expected:
+            errors.append(f"Generated .config {opt}: expected '{expected}', got '{actual}'")
     return errors
 
 
@@ -107,6 +130,7 @@ def self_test() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kernel-dir", type=pathlib.Path)
+    parser.add_argument("--dot-config", type=pathlib.Path)
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
 
@@ -116,6 +140,8 @@ def main() -> int:
     errors = check_repo_metadata()
     if args.kernel_dir:
         errors.extend(check_kernel_dir(args.kernel_dir))
+    if args.dot_config:
+        errors.extend(check_dot_config(args.dot_config))
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)

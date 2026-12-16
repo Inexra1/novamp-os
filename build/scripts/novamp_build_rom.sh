@@ -129,29 +129,59 @@ if [ "$SKIP_BLOBS" -eq 0 ]; then
   fi
 fi
 
-# 6. Build ARM64 kernel with AOSP Clang (pure AOSP lacks vendor/lineage/build/tasks/kernel.mk)
-# Phase 5 real-compile fix: camera_v2-legacy/**/Makefile omits $(srctree)/ and -legacy suffix
-# on -Idrivers/media/platform/msm/camera_v2, breaking out-of-tree O= builds on tulip.
+# 6. Build ARM64 kernel with AOSP 13 Clang (pure AOSP lacks vendor/lineage/build/tasks/kernel.mk)
+# Approach A: prefer exact AOSP 13 clang-r450784d (14.0.6) so upstream msm_isp.c/msm_isp40.c
+# stay unmodified. Only camera_v2-legacy/**/Makefile out-of-tree $(srctree)/ paths are fixed.
+# Note: qcacld-3.0 Kbuild sets MODNAME := wlan -> produces wlan.ko (NOT qca_cld3_wlan.ko),
+# loaded by sdm660-common/rootdir/etc/init.target.rc:100 (`insmod /vendor/lib/modules/wlan.ko`).
+KERNEL_MOD_FILES=""
 if [ -n "$PREBUILT_KERNEL" ]; then
   KERNEL_IMG="$PREBUILT_KERNEL"
 else
   KERNEL_OUT="$AOSP_DIR/out/novamp-kernel"
+  KERNEL_MOD_STAGE="$KERNEL_OUT/modules_staged"
   KERNEL_IMG="$KERNEL_OUT/arch/arm64/boot/Image.gz-dtb"
   if [ "$DRY_RUN" -eq 1 ]; then
     echo "[dry-run] fix camera_v2-legacy/**/Makefile -Idrivers/... -> -I\$(srctree)/drivers/.../camera_v2-legacy"
+    echo "[dry-run] prefer prebuilts/clang/host/linux-x86/clang-r450784d (14.0.6)"
     echo "[dry-run] make -C $AOSP_DIR/kernel/xiaomi/sdm660 O=$KERNEL_OUT ARCH=arm64 CC=clang LLVM=1 vendor/sdm660-perf_defconfig vendor/xiaomi/sdm660.config vendor/xiaomi/tulip.config"
+    echo "[dry-run] python3 $NOVAMP_DIR/build/scripts/verify_kernel_config.py --dot-config $KERNEL_OUT/.config"
     echo "[dry-run] make -C $AOSP_DIR/kernel/xiaomi/sdm660 O=$KERNEL_OUT ARCH=arm64 CC=clang LLVM=1 -j$JOBS Image.gz-dtb modules"
+    echo "[dry-run] make -C $AOSP_DIR/kernel/xiaomi/sdm660 O=$KERNEL_OUT ARCH=arm64 CC=clang LLVM=1 INSTALL_MOD_PATH=$KERNEL_MOD_STAGE INSTALL_MOD_STRIP=1 modules_install"
+    echo "[dry-run] stage wlan.ko (and any built .ko) for BOARD_VENDOR_KERNEL_MODULES -> /vendor/lib/modules/"
   else
     find "$AOSP_DIR/kernel/xiaomi/sdm660/drivers/media/platform/msm/camera_v2-legacy" \
       -name Makefile -exec sed -i -E \
       -e 's#-Idrivers/media/platform/msm/camera_v2(/|[[:space:]]|$)#-I$(srctree)/drivers/media/platform/msm/camera_v2-legacy\1#g' \
       -e 's#-Idrivers/#-I$(srctree)/drivers/#g' {} +
-    CLANG_DIR="$(find "$AOSP_DIR/prebuilts/clang/host/linux-x86" -maxdepth 1 -type d -name 'clang-r*' | sort | tail -n 1)"
+    if [ -d "$AOSP_DIR/prebuilts/clang/host/linux-x86/clang-r450784d/bin" ]; then
+      CLANG_DIR="$AOSP_DIR/prebuilts/clang/host/linux-x86/clang-r450784d"
+    else
+      CLANG_DIR="$(find "$AOSP_DIR/prebuilts/clang/host/linux-x86" -maxdepth 1 -type d -name 'clang-r*' | sort | tail -n 1)"
+    fi
     export PATH="$CLANG_DIR/bin:$PATH"
+    echo "Kernel compiler: $(clang --version | head -n 1) ($CLANG_DIR)"
     make -C "$AOSP_DIR/kernel/xiaomi/sdm660" O="$KERNEL_OUT" ARCH=arm64 CC=clang LLVM=1 \
       vendor/sdm660-perf_defconfig vendor/xiaomi/sdm660.config vendor/xiaomi/tulip.config
+    python3 "$NOVAMP_DIR/build/scripts/verify_kernel_config.py" --dot-config "$KERNEL_OUT/.config"
     make -C "$AOSP_DIR/kernel/xiaomi/sdm660" O="$KERNEL_OUT" ARCH=arm64 CC=clang LLVM=1 \
       -j"$JOBS" Image.gz-dtb modules
+    rm -rf "$KERNEL_MOD_STAGE"
+    mkdir -p "$KERNEL_MOD_STAGE"
+    make -C "$AOSP_DIR/kernel/xiaomi/sdm660" O="$KERNEL_OUT" ARCH=arm64 CC=clang LLVM=1 \
+      INSTALL_MOD_PATH="$KERNEL_MOD_STAGE" INSTALL_MOD_STRIP=1 modules_install
+    # Pure AOSP lacks vendor/lineage/build/tasks/kernel.mk, so pass built .ko files explicitly.
+    mapfile -t BUILT_KOS < <(find "$KERNEL_MOD_STAGE" -type f -name '*.ko' | sort)
+    if [ "${#BUILT_KOS[@]}" -gt 0 ]; then
+      KERNEL_MOD_FILES="${BUILT_KOS[*]}"
+    fi
+    echo "=== Kernel artifact checksums ==="
+    for art in "$KERNEL_IMG" "$KERNEL_OUT/arch/arm64/boot/dts/vendor/qcom/sdm636-mtp-tulip.dtb" "${BUILT_KOS[@]}"; do
+      if [ -f "$art" ]; then
+        ls -lh "$art"
+        sha256sum "$art"
+      fi
+    done
   fi
 fi
 
@@ -159,7 +189,7 @@ fi
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "[dry-run] source build/envsetup.sh && lunch novamp_tulip-userdebug"
   echo "[dry-run] m -j$JOBS libnovamp_core libnovamp_core_test novamp-diag novamp-diagd org.novamp.diagnostics-rust check-vintf-all"
-  echo "[dry-run] m -j$JOBS TARGET_PREBUILT_KERNEL=$KERNEL_IMG bootimage systemimage vendorimage"
+  echo "[dry-run] m -j$JOBS TARGET_PREBUILT_KERNEL=$KERNEL_IMG bootimage systemimage vendorimage (plus BOARD_VENDOR_KERNEL_MODULES for wlan.ko)"
   echo "[dry-run] sha256sum out/target/product/tulip/{boot,system,vendor}.img"
   exit 0
 fi
@@ -169,7 +199,11 @@ cd "$AOSP_DIR"
 source build/envsetup.sh
 lunch novamp_tulip-userdebug
 m -j"$JOBS" libnovamp_core libnovamp_core_test novamp-diag novamp-diagd org.novamp.diagnostics-rust check-vintf-all
-m -j"$JOBS" TARGET_PREBUILT_KERNEL="$KERNEL_IMG" bootimage systemimage vendorimage
+if [ -n "$KERNEL_MOD_FILES" ]; then
+  m -j"$JOBS" TARGET_PREBUILT_KERNEL="$KERNEL_IMG" "BOARD_VENDOR_KERNEL_MODULES=$KERNEL_MOD_FILES" bootimage systemimage vendorimage
+else
+  m -j"$JOBS" TARGET_PREBUILT_KERNEL="$KERNEL_IMG" bootimage systemimage vendorimage
+fi
 
 echo "=== ROM image checksums ==="
 OUT_PROD="$AOSP_DIR/out/target/product/tulip"
