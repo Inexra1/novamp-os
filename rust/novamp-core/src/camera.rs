@@ -3,9 +3,9 @@
 
 //! Verified camera sensor inventory and video encoder budget model for `tulip` (SDM636).
 //!
-//! This module encodes *static metadata* verified from upstream `sdm660-common` and `twolip`
-//! configuration files. It intentionally NEVER claims a recording mode works on physical
-//! hardware until confirmed via Camera2 probing and MP4 frame-timestamp testing (ADR-0008).
+//! This module encodes static metadata verified from upstream `sdm660-common` and `twolip`
+//! configuration files. It never claims a recording mode works on physical hardware until
+//! confirmed via Camera2 probing and MP4 frame-timestamp testing (ADR-0008).
 
 /// Physical camera position on the Xiaomi Redmi Note 6 Pro (`tulip`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,8 +109,8 @@ pub enum ModePriority {
     PrimaryTarget,
     /// Secondary investigative option.
     Investigative,
-    /// Out of scope due to hardware encoder limitations.
-    OutOfScope,
+    /// Lower-resolution fallback, subject to Camera2 validation.
+    Fallback,
 }
 
 impl ModePriority {
@@ -120,7 +120,7 @@ impl ModePriority {
             Self::Essential => "essential",
             Self::PrimaryTarget => "primary_target",
             Self::Investigative => "investigative",
-            Self::OutOfScope => "out_of_scope",
+            Self::Fallback => "fallback",
         }
     }
 }
@@ -130,7 +130,7 @@ impl ModePriority {
 pub enum EncoderBudgetStatus {
     /// Within declared macroblock ceiling and measured `media_codecs_performance.xml` range.
     WithinMeasuredLimit,
-    /// Within theoretical macroblock math, but exceeds measured upper FPS or lacks profile data.
+    /// Within theoretical macroblock math, but lacks sufficient profile or performance evidence.
     UnprovenAboveMeasured,
     /// Exceeds the declared SDM636 hardware encoder limit or alignment constraints.
     ExceedsHardwareLimit,
@@ -167,7 +167,7 @@ pub const SDM636_MAX_HEIGHT: u32 = 2160;
 /// SDM636 hardware encoder maximum macroblocks per second (`media_codecs.xml`).
 pub const SDM636_MAX_MACROBLOCKS_PER_SEC: u64 = 972_000;
 
-/// Standard candidate modes tracked for Novamp Camera on `tulip`.
+/// Novamp Camera candidate modes. Higher modes are deliberately excluded from product scope.
 pub const TULIP_VIDEO_MODES: &[VideoMode] = &[
     VideoMode {
         label: "1080p30",
@@ -194,20 +194,12 @@ pub const TULIP_VIDEO_MODES: &[VideoMode] = &[
         priority: ModePriority::Investigative,
     },
     VideoMode {
-        label: "2160p30",
-        width: 3840,
-        height: 2160,
+        label: "720p30",
+        width: 1280,
+        height: 720,
         fps: 30,
-        in_media_profiles: true,
-        priority: ModePriority::Investigative,
-    },
-    VideoMode {
-        label: "2160p60",
-        width: 3840,
-        height: 2160,
-        fps: 60,
         in_media_profiles: false,
-        priority: ModePriority::OutOfScope,
+        priority: ModePriority::Fallback,
     },
 ];
 
@@ -223,7 +215,6 @@ fn measured_upper_fps(codec: VideoCodec, width: u32, height: u32) -> Option<u32>
         (VideoCodec::Avc, 1920, 1080) => Some(40),
         (VideoCodec::Avc, 1280, 720) => Some(37),
         (VideoCodec::Hevc, 1920, 1080) => Some(45),
-        (VideoCodec::Hevc, 3840, 2160) => Some(26),
         _ => None,
     }
 }
@@ -280,12 +271,11 @@ mod tests {
     }
 
     #[test]
-    fn macroblock_math_matches_sdm636_spec() {
+    fn macroblock_math_matches_sdm636_spec_for_scoped_modes() {
         assert_eq!(macroblocks_per_second(1920, 1080, 30), 244_800);
         assert_eq!(macroblocks_per_second(1920, 1080, 60), 489_600);
         assert_eq!(macroblocks_per_second(2560, 1440, 30), 432_000);
-        assert_eq!(macroblocks_per_second(3840, 2160, 30), 972_000);
-        assert_eq!(macroblocks_per_second(3840, 2160, 60), 1_944_000);
+        assert_eq!(macroblocks_per_second(1280, 720, 30), 108_000);
     }
 
     #[test]
@@ -311,19 +301,26 @@ mod tests {
     }
 
     #[test]
-    fn flags_2160p30_hevc_as_unproven_above_26fps() {
-        let mode_4k = &TULIP_VIDEO_MODES[3];
-        let res = evaluate_video_mode(mode_4k, VideoCodec::Hevc);
+    fn keeps_720p30_as_unverified_fallback() {
+        let mode = &TULIP_VIDEO_MODES[3];
+        assert_eq!(mode.priority, ModePriority::Fallback);
+        let res = evaluate_video_mode(mode, VideoCodec::Avc);
         assert_eq!(res.status, EncoderBudgetStatus::UnprovenAboveMeasured);
-        assert_eq!(res.measured_max_fps, Some(26));
-        assert_eq!(res.ceiling_percent, 100);
+        assert_eq!(res.measured_max_fps, Some(37));
     }
 
     #[test]
-    fn rejects_2160p60_and_odd_dimensions() {
-        let mode_4k60 = &TULIP_VIDEO_MODES[4];
+    fn rejects_dimensions_beyond_declared_encoder_limits() {
+        let oversized = VideoMode {
+            label: "oversized",
+            width: 4000,
+            height: 1080,
+            fps: 30,
+            in_media_profiles: false,
+            priority: ModePriority::Investigative,
+        };
         assert_eq!(
-            evaluate_video_mode(mode_4k60, VideoCodec::Hevc).status,
+            evaluate_video_mode(&oversized, VideoCodec::Avc).status,
             EncoderBudgetStatus::ExceedsHardwareLimit
         );
 
@@ -333,7 +330,7 @@ mod tests {
             height: 1080,
             fps: 30,
             in_media_profiles: false,
-            priority: ModePriority::OutOfScope,
+            priority: ModePriority::Investigative,
         };
         assert_eq!(
             evaluate_video_mode(&odd, VideoCodec::Avc).status,
