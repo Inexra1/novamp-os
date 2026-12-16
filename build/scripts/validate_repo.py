@@ -69,20 +69,35 @@ REQUIRED_PATHS = [
     "rust/novamp-core/Cargo.toml",
     "rust/novamp-core/Android.bp",
     "rust/novamp-core/src/camera.rs",
+    "rust/novamp-core/src/system_info.rs",
     "rust/novamp-diag/Cargo.toml",
     "rust/novamp-diag/Android.bp",
+    "rust/novamp-diagd/Android.bp",
+    "rust/novamp-diagd/src/main.rs",
+    "device/xiaomi/tulip/sdm660_pure_aosp.mk",
+    "device/xiaomi/tulip/vintf/manifest_pure_aosp.xml",
+    "system/init/novamp_diagd.rc",
+    "system/sepolicy/private/service.te",
+    "system/sepolicy/private/service_contexts",
+    "system/sepolicy/private/novamp_diagd.te",
+    "apps/novamp-media/Android.bp",
+    "apps/novamp-media/DEPENDENCIES.md",
+    "apps/novamp-media/app/build.gradle.kts",
+    "apps/novamp-media/app/src/main/AndroidManifest.xml",
+    "docs/gms-and-google-apps.md",
+    "docs/media-hardware-validation.md",
 ]
 
 EXPECTED_APPS = [
     "novamp-browser",
-    "novamp-files",
     "novamp-camera",
     "novamp-settings",
     "novamp-monitor",
     "novamp-notes",
+    "novamp-media",
 ]
 
-FORBIDDEN_APP_DIRS = ("novamp-music",)
+FORBIDDEN_APP_DIRS = ("novamp-music", "novamp-files")
 
 FORBIDDEN_BLOB_DIRS = ("device", "kernel", "vendor", "apps", "system")
 FORBIDDEN_BLOB_SUFFIXES = {
@@ -116,6 +131,7 @@ ALLOWED_BP_MODULES = {
     "rust_test",
     "rust_test_host",
     "aidl_interface",
+    "android_app",
 }
 BP_TOP_MODULE_RE = re.compile(r"^([a-z][a-z0-9_]*)\s*\{", re.MULTILINE)
 BP_NAME_RE = re.compile(r'\bname\s*:\s*"([^"]+)"')
@@ -240,6 +256,13 @@ def check_forbidden_blobs(errors: list[str]) -> None:
             if file_path.suffix.lower() in FORBIDDEN_BLOB_SUFFIXES:
                 rel = file_path.relative_to(REPO_ROOT)
                 errors.append(f"Forbidden binary/blob extension tracked under {top}/: {rel}")
+    # Repo-wide guard against unauthorized APKs / Android bundles / DEX binaries.
+    for file_path in sorted(REPO_ROOT.rglob("*")):
+        if ".git" in file_path.parts or "target" in file_path.parts or "build" in file_path.parts:
+            continue
+        if file_path.is_file() and file_path.suffix.lower() in {".apk", ".aab", ".dex"}:
+            rel = file_path.relative_to(REPO_ROOT)
+            errors.append(f"Unauthorized Android binary tracked in repo: {rel}")
 
 
 def strip_c_comments_and_strings(text: str) -> tuple[str, bool]:
@@ -432,6 +455,84 @@ def check_phase3_consistency(errors: list[str]) -> None:
         errors.append(f"check_aosp_tree.py --self-test failed: {res.stderr.strip()}")
 
 
+def check_phase4_consistency(errors: list[str]) -> None:
+    # 1. Stripped pure-AOSP VINTF manifest parses cleanly and excludes removed HALs.
+    vintf_path = REPO_ROOT / "device/xiaomi/tulip/vintf/manifest_pure_aosp.xml"
+    try:
+        vintf_root = ET.parse(vintf_path).getroot()
+        hal_names = {
+            (hal.findtext("name") or "").strip() for hal in vintf_root.findall("hal")
+        }
+        for dropped in ("com.dsi.ant", "vendor.lineage.livedisplay", "vendor.qti.hardware.fm"):
+            if any(h.startswith(dropped) for h in hal_names):
+                errors.append(f"Stripped HAL '{dropped}' still active in {vintf_path.name}")
+    except ET.ParseError as exc:
+        errors.append(f"Invalid XML in manifest_pure_aosp.xml: {exc}")
+
+    # 2. sdm660_pure_aosp.mk has no active LineageOS/ANT+/FM2 entries.
+    sdm_mk = (REPO_ROOT / "device/xiaomi/tulip/sdm660_pure_aosp.mk").read_text(encoding="utf-8")
+    for lineno, line in enumerate(sdm_mk.splitlines(), 1):
+        if line.lstrip().startswith("#"):
+            continue
+        for banned in (
+            "XiaomiDoze",
+            "IFAAService",
+            "livedisplay",
+            "trust@1.0",
+            "overlay-lineage",
+            "AntHalService",
+            "FM2",
+        ):
+            if banned in line:
+                errors.append(f"Banned active entry '{banned}' in sdm660_pure_aosp.mk:{lineno}")
+
+    # 3. Read-only diagnostics daemon lifecycle & enforcing SELinux checks.
+    rc_text = (REPO_ROOT / "system/init/novamp_diagd.rc").read_text(encoding="utf-8")
+    if "user system" not in rc_text or "user root" in rc_text:
+        errors.append("novamp_diagd.rc must run under 'user system' (never root)")
+    te_text = (REPO_ROOT / "system/sepolicy/private/novamp_diagd.te").read_text(encoding="utf-8")
+    te_active = "\n".join(
+        l for l in te_text.splitlines() if not l.lstrip().startswith("#")
+    )
+    if re.search(r"\bpermissive\b", te_active):
+        errors.append("novamp_diagd.te must remain enforcing (no 'permissive')")
+    diagd_rs = (REPO_ROOT / "rust/novamp-diagd/src/main.rs").read_text(encoding="utf-8")
+    if "#![forbid(unsafe_code)]" not in diagd_rs:
+        errors.append("rust/novamp-diagd/src/main.rs missing #![forbid(unsafe_code)]")
+    aidl_text = (
+        REPO_ROOT / "system/aidl/org/novamp/diagnostics/INovampDiagnostics.aidl"
+    ).read_text(encoding="utf-8")
+    for method in ("getMaxThermalMillicelsius", "getCpuUtilizationPercent"):
+        if method not in aidl_text:
+            errors.append(f"INovampDiagnostics.aidl missing method {method}")
+
+    # 4. Novamp Media Player API 33, Media3 1.1.1, XML, zero-GMS, zero-INTERNET checks.
+    media_root = REPO_ROOT / "apps/novamp-media"
+    gradle_text = (media_root / "app/build.gradle.kts").read_text(encoding="utf-8")
+    for required in (
+        'namespace = "org.novamp.media"',
+        'applicationId = "org.novamp.media"',
+        "compileSdk = 33",
+        "minSdk = 33",
+        "targetSdk = 33",
+        'val media3Version = "1.1.1"',
+    ):
+        if required not in gradle_text:
+            errors.append(f"apps/novamp-media/app/build.gradle.kts missing '{required}'")
+    for xml_path in sorted(media_root.rglob("*.xml")):
+        try:
+            ET.parse(xml_path)
+        except ET.ParseError as exc:
+            errors.append(f"Invalid XML in {xml_path.relative_to(REPO_ROOT)}: {exc}")
+    for src in sorted(media_root.rglob("*")):
+        if src.is_file() and src.suffix.lower() in {".kts", ".kt", ".xml"}:
+            body = src.read_text(encoding="utf-8")
+            if "com.google.android.gms" in body:
+                errors.append(f"GMS dependency forbidden in {src.relative_to(REPO_ROOT)}")
+            if "android.permission.INTERNET" in body:
+                errors.append(f"INTERNET permission forbidden in {src.relative_to(REPO_ROOT)}")
+
+
 def main() -> int:
     errors: list[str] = []
     check_required_paths(errors)
@@ -446,6 +547,7 @@ def main() -> int:
     check_rust_metadata(errors)
     check_rust_no_unsafe(errors)
     check_phase3_consistency(errors)
+    check_phase4_consistency(errors)
 
     if errors:
         print("Repository validation FAILED:", file=sys.stderr)
@@ -454,11 +556,15 @@ def main() -> int:
         return 1
 
     print(
-        "Repository validation passed (structure, 6-app scope, docs links, pinned manifests, "
-        "blob guard, Android.bp, AIDL, pure-AOSP makefiles, shell syntax, Phase 3 consistency, "
+        "Repository validation passed (structure, 6-app scope incl. novamp-media, "
+        "docs links, pinned manifests, blob/APK guard, Android.bp, AIDL, pure-AOSP "
+        "makefiles & VINTF, novamp-diagd SELinux/rc, API 33/GMS-free checks, shell syntax, "
         "check_aosp_tree self-test, Rust metadata)."
     )
-    print("Note: This check does NOT compile AOSP or prove device bootability.")
+    print(
+        "Note: Static validation only; does NOT compile AOSP Soong, build a ROM image, "
+        "or prove physical device bootability."
+    )
     return 0
 
 

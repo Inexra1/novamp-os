@@ -1,8 +1,13 @@
-name: Novamp OS CI (Phase 3)
+name: Novamp OS CI (Phase 4)
 
-# Lightweight CI for Phase 3 foundation, manifest, blueprint, policy & Rust checks.
-# NOTE: Passing checks do NOT compile AOSP, evaluate Soong Android.bp files,
-# or prove that Novamp OS builds or boots on a physical Redmi Note 6 Pro.
+# Clearly separated verification layers:
+#   1. repo-checks         -> static validation (structure, manifests, VINTF, SELinux, GMS-free)
+#   2. rust-quality        -> Rust fmt/clippy/unit tests/doc/CLI smoke test (stable)
+#   3. rust-msrv           -> Rust AOSP 13 MSRV check (rustc 1.64.0)
+#   4. novamp-media-android -> Standalone Gradle API 33 build + JVM unit tests (NOT Soong!)
+#
+# NOT executed in CI: AOSP 13 `soong_ui` / `aidl` / `checkpolicy` / `check-vintf-all`,
+# full ROM images (`boot.img`/`system.img`/`vendor.img`), or physical `tulip` testing.
 
 on:
   push:
@@ -22,7 +27,7 @@ concurrency:
 
 jobs:
   repo-checks:
-    name: Docs, manifest, Android.bp, AIDL & policy checks
+    name: Static validation (manifests, VINTF, bp, AIDL, rc, SELinux, policy)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -37,7 +42,7 @@ jobs:
         run: python3 build/scripts/validate_repo.py
 
   rust-quality:
-    name: Rust fmt, clippy, tests & CLI smoke test (stable)
+    name: Rust fmt, clippy, unit tests & CLI smoke test (stable)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -75,13 +80,17 @@ jobs:
       - name: Check rustdoc generation
         run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 
-      - name: Smoke test novamp-diag CLI
+      - name: Smoke test novamp-diag CLI (incl. --stat and --thermal-dir)
         run: |
           cargo run -p novamp-diag -- --device
           cargo run -p novamp-diag -- --device --format json | python3 -m json.tool > /dev/null
           cargo run -p novamp-diag -- --camera-profiles
           cargo run -p novamp-diag -- --camera-profiles --format json | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['four_k_policy']=='excluded'; assert all(m['label']!='2160p30' and '2160' not in m['label'] for m in d['modes']); print('camera JSON contract OK')"
-          cargo run -p novamp-diag -- --format json | python3 -m json.tool > /dev/null
+          tmp_th=$(mktemp -d)
+          mkdir -p "$tmp_th/thermal_zone0"
+          echo "40250" > "$tmp_th/thermal_zone0/temp"
+          cargo run -p novamp-diag -- --stat /proc/stat --thermal-dir "$tmp_th" --format json | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['system']['max_thermal_millicelsius']==40250; assert d['system']['cpu_total_ticks']>0; print('system JSON contract OK')"
+          rm -rf "$tmp_th"
 
   rust-msrv:
     name: Rust AOSP 13 MSRV check (rustc 1.64.0)
@@ -101,3 +110,40 @@ jobs:
 
       - name: Run unit tests on rustc 1.64.0
         run: cargo test --workspace
+
+  novamp-media-android:
+    name: Novamp Media Player — Gradle API 33 build & JUnit tests (not Soong)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.2"
+
+      - name: Ensure Android SDK API 33 platform and build-tools
+        run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          if [ ! -d "$SDK_DIR/platforms/android-33" ] || [ ! -d "$SDK_DIR/build-tools/33.0.2" ]; then
+            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "platforms;android-33" "build-tools;33.0.2" > /dev/null
+          fi
+
+      - name: Build debug APK and run JVM unit tests
+        run: |
+          if ! out=$(gradle -p apps/novamp-media --no-daemon testDebugUnitTest assembleDebug 2>&1); then
+            escaped=$(printf '%s' "$out" | tail -n 80 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=novamp-media Gradle build failure::$escaped"
+            printf '%s\n' "$out"
+            exit 1
+          fi
+          printf '%s\n' "$out" | tail -n 40
