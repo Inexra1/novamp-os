@@ -1,0 +1,20 @@
+// Copyright 2026 Novamp OS Contributors
+// SPDX-License-Identifier: Apache-2.0
+//
+// Phase 1 Soong blueprint for AOSP Android 13 (rustc 1.64.0).
+// NOTE: Not yet evaluated by soong_ui inside a synced AOSP tree (Phase 2).
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+rust_binary {
+    name: "novamp-diag",
+    srcs: ["src/main.rs"],
+    edition: "2021",
+    host_supported: true,
+    rustlibs: ["libnovamp_core"],
+    system_ext_specific: true,
+    lints: "android",
+    clippy_lints: "android",
+}

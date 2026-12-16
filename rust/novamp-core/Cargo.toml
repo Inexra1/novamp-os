@@ -1,0 +1,11 @@
+[package]
+name = "novamp-core"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+rust-version = "1.64"
+description = "Core device metadata, Linux diagnostics parsers, and advisory policy primitives for Novamp OS"
+
+[lib]
+name = "novamp_core"
+path = "src/lib.rs"

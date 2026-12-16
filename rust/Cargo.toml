@@ -1,0 +1,6 @@
+[workspace]
+members = [
+  "novamp-core",
+  "novamp-diag",
+]
+resolver = "2"
