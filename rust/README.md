@@ -1,30 +1,22 @@
-# `rust/` — Novamp OS Rust Foundation Workspace
+# `rust/` — Selective Safe Rust Components (Android 13 Compatible)
 
-Pure Rust (edition 2021, MSRV **`1.64.0`**) workspace containing host-testable core primitives and a read-only diagnostics CLI.
+Zero-dependency, `#![forbid(unsafe_code)]`, `std`-only Rust workspace targeting **MSRV `1.64.0`** (matching AOSP Android 13 `prebuilts/rust`).
 
-## Why MSRV `1.64.0` and zero external dependencies?
+## Workspace members
 
-AOSP Android 13 ships `prebuilts/rust` at **`rustc 1.64.0`** (`refs/tags/rustc-1.64.0`) and builds native modules through **Soong (`Android.bp`)**, without automatic `crates.io` fetching. Keeping Phase 1 crates `std`-only and `1.64.0`-compatible guarantees the exact same source compiles in both:
-
-- **Host CI (Cargo):** `cargo fmt`, `cargo clippy`, `cargo test`, and MSRV `1.64.0` verification on free GitHub Actions runners.
-- **AOSP 13 (Soong):** `rust_library`, `rust_test_host`, and `rust_binary` definitions included in `Android.bp`.
-
-> **Honest status note:** The `Android.bp` files follow documented AOSP 13 Soong conventions, but have **not** yet been parsed or compiled by `soong_ui` inside an AOSP tree (scheduled for Phase 2).
->
-> **Note on `Cargo.lock`:** No `Cargo.lock` is committed yet because `cargo` is not installed in the Phase 1 sandbox and these crates have zero external dependencies. Commit a `cargo`-generated `Cargo.lock` once external crates or local AOSP/Cargo generation is introduced.
-
-## Crates
-
-| Crate | Kind | Purpose |
+| Crate | Soong module | Purpose |
 | --- | --- | --- |
-| `novamp-core` (`libnovamp_core`) | Library (`#![forbid(unsafe_code)]`) | Device metadata (`tulip`/`twolip`), Linux `/proc`/`/sys` parsers (`meminfo`, `loadavg`, thermal zones), advisory memory pressure policy |
-| `novamp-diag` | Binary (`#![forbid(unsafe_code)]`) | Read-only diagnostics CLI reading `/proc/meminfo` & `/proc/loadavg` (or fixture files) in `text` or `json` format |
+| `novamp-core/` | `libnovamp_core`, `libnovamp_core_test` | Host-testable library: `device` (`tulip` profile), `diagnostics` (`/proc/meminfo` & `/proc/loadavg` parsers), `policy` (non-invasive advisory memory pressure), and **Phase 2 `camera`** (verified `tulip` sensor inventory & static SDM636 encoder budget model). |
+| `novamp-diag/` | `novamp-diag` | Read-only diagnostics CLI (`text` / `json`): `--device`, `--camera-profiles`, `--meminfo <PATH>`, `--loadavg <PATH>`. |
 
-## Usage (requires Rust >= 1.64.0)
+## Android 13 Soong & Binder/AIDL status
 
-```sh
-cd rust
-cargo test --workspace
-cargo run -p novamp-diag -- --device
-cargo run -p novamp-diag -- --format json
-```
+- Both crates place outputs in `system_ext` (`system_ext_specific: true`), keeping strict Treble isolation.
+- `Android.bp` files have **not yet been compiled with `soong_ui`** (requires a synced AOSP 13 build host in Phase 3).
+- Future IPC uses standard AOSP AIDL + `libbinder_rs` — see [docs/rust-binder-aidl-design.md](../docs/rust-binder-aidl-design.md) and [system/aidl/](../system/aidl/README.md).
+
+## Safety invariants (ADR-0005 / ADR-0007)
+
+- `#![forbid(unsafe_code)]` in both crates.
+- Zero external crate dependencies (no supply-chain bloat or vendoring burden).
+- Read-only diagnostics only — never kills processes, wipes caches, or modifies kernel memory.

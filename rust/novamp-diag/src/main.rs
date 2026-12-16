@@ -12,6 +12,7 @@ use std::env;
 use std::path::PathBuf;
 use std::process;
 
+use novamp_core::camera::{evaluate_video_mode, VideoCodec, TULIP_SENSORS, TULIP_VIDEO_MODES};
 use novamp_core::device::{DeviceProfile, REDMI_NOTE_6_PRO};
 use novamp_core::diagnostics::{read_loadavg, read_meminfo, LoadAverage, MemInfo};
 use novamp_core::policy::{MemoryAssessment, MemoryPolicy};
@@ -25,6 +26,7 @@ enum OutputFormat {
 #[derive(Debug)]
 struct CliOptions {
     device_only: bool,
+    camera_profiles: bool,
     meminfo_path: PathBuf,
     loadavg_path: PathBuf,
     format: OutputFormat,
@@ -34,6 +36,7 @@ impl Default for CliOptions {
     fn default() -> Self {
         Self {
             device_only: false,
+            camera_profiles: false,
             meminfo_path: PathBuf::from("/proc/meminfo"),
             loadavg_path: PathBuf::from("/proc/loadavg"),
             format: OutputFormat::Text,
@@ -44,13 +47,14 @@ impl Default for CliOptions {
 fn print_usage() {
     println!(
         "\
-novamp-diag — read-only diagnostics CLI for Novamp OS (Phase 1)
+novamp-diag — read-only diagnostics CLI for Novamp OS (Phase 2)
 
 USAGE:
     novamp-diag [OPTIONS]
 
 OPTIONS:
     --device           Print target device profile metadata only (does not read /proc)
+    --camera-profiles  Print static SDM636/tulip camera sensor & encoder budget metadata
     --meminfo <PATH>   Read meminfo from PATH instead of /proc/meminfo
     --loadavg <PATH>   Read loadavg from PATH instead of /proc/loadavg
     --format <FORMAT>  Output format: text (default) or json
@@ -68,6 +72,7 @@ where
         match arg.as_str() {
             "-h" | "--help" => return Ok(None),
             "--device" => opts.device_only = true,
+            "--camera-profiles" => opts.camera_profiles = true,
             "--meminfo" => {
                 let path = iter
                     .next()
@@ -233,6 +238,82 @@ fn format_report_json(
     )
 }
 
+fn format_camera_text() -> String {
+    let mut out = String::from("camera_verification=untested_on_device\n");
+    for sensor in TULIP_SENSORS {
+        let actuator = sensor.actuator.unwrap_or("none");
+        out.push_str(&format!(
+            "sensor={} mp={} actuator={}\n",
+            sensor.model, sensor.megapixels, actuator
+        ));
+    }
+    for mode in TULIP_VIDEO_MODES {
+        for codec in [VideoCodec::Avc, VideoCodec::Hevc] {
+            let res = evaluate_video_mode(mode, codec);
+            let measured = match res.measured_max_fps {
+                Some(fps) => fps.to_string(),
+                None => "none".to_string(),
+            };
+            out.push_str(&format!(
+                "mode={} codec={} priority={} in_profiles={} ceiling_pct={} measured_fps={} status={}\n",
+                mode.label,
+                codec.as_str(),
+                mode.priority.as_str(),
+                mode.in_media_profiles,
+                res.ceiling_percent,
+                measured,
+                res.status.as_str()
+            ));
+        }
+    }
+    if out.ends_with('\n') {
+        out.pop();
+    }
+    out
+}
+
+fn format_camera_json() -> String {
+    let mut sensors = Vec::with_capacity(TULIP_SENSORS.len());
+    for sensor in TULIP_SENSORS {
+        let actuator = match sensor.actuator {
+            Some(name) => format!("\"{}\"", json_escape(name)),
+            None => "null".to_string(),
+        };
+        sensors.push(format!(
+            "    {{\"model\": \"{}\", \"megapixels\": {}, \"actuator\": {}}}",
+            json_escape(sensor.model),
+            sensor.megapixels,
+            actuator
+        ));
+    }
+    let mut modes = Vec::with_capacity(TULIP_VIDEO_MODES.len() * 2);
+    for mode in TULIP_VIDEO_MODES {
+        for codec in [VideoCodec::Avc, VideoCodec::Hevc] {
+            let res = evaluate_video_mode(mode, codec);
+            let measured = match res.measured_max_fps {
+                Some(fps) => fps.to_string(),
+                None => "null".to_string(),
+            };
+            modes.push(format!(
+                "    {{\"label\": \"{}\", \"codec\": \"{}\", \"priority\": \"{}\", \"in_media_profiles\": {}, \"macroblocks_per_sec\": {}, \"ceiling_percent\": {}, \"measured_max_fps\": {}, \"status\": \"{}\"}}",
+                json_escape(mode.label),
+                codec.as_str(),
+                mode.priority.as_str(),
+                mode.in_media_profiles,
+                res.macroblocks_per_sec,
+                res.ceiling_percent,
+                measured,
+                res.status.as_str()
+            ));
+        }
+    }
+    format!(
+        "{{\n  \"verification\": \"untested_on_device\",\n  \"sensors\": [\n{}\n  ],\n  \"modes\": [\n{}\n  ]\n}}",
+        sensors.join(",\n"),
+        modes.join(",\n")
+    )
+}
+
 fn run() -> Result<(), String> {
     let opts = match parse_args(env::args().skip(1))? {
         Some(opts) => opts,
@@ -243,6 +324,15 @@ fn run() -> Result<(), String> {
     };
 
     let profile = &REDMI_NOTE_6_PRO;
+    if opts.camera_profiles {
+        let output = match opts.format {
+            OutputFormat::Text => format_camera_text(),
+            OutputFormat::Json => format_camera_json(),
+        };
+        println!("{output}");
+        return Ok(());
+    }
+
     if opts.device_only {
         let output = match opts.format {
             OutputFormat::Text => format_device_text(profile),
@@ -309,5 +399,21 @@ mod tests {
         assert!(json.contains("\"codename\": \"tulip\""));
         assert!(json.contains("\"pressure\": \"normal\""));
         assert!(json.contains("\"swap_used_percent\": null"));
+    }
+
+    #[test]
+    fn formats_camera_profiles_text_and_json() {
+        let opts = parse_args(vec!["--camera-profiles".to_string()])
+            .expect("args should parse")
+            .expect("not help");
+        assert!(opts.camera_profiles);
+        let text = format_camera_text();
+        assert!(text.contains("camera_verification=untested_on_device"));
+        assert!(text.contains("sensor=S5K2L7 mp=12 actuator=AK7374"));
+        assert!(text.contains("mode=1080p60 codec=avc"));
+        let json = format_camera_json();
+        assert!(json.contains("\"verification\": \"untested_on_device\""));
+        assert!(json.contains("\"label\": \"1080p30\""));
+        assert!(json.contains("\"status\": \"exceeds_hardware_limit\""));
     }
 }

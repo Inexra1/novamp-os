@@ -1,8 +1,8 @@
 // Copyright 2026 Novamp OS Contributors
 // SPDX-License-Identifier: Apache-2.0
 //
-// Phase 1 Soong blueprint for AOSP Android 13 (rustc 1.64.0).
-// NOTE: Not yet evaluated by soong_ui inside a synced AOSP tree (Phase 2).
+// Phase 2 Soong blueprint for AOSP Android 13 (rustc 1.64.0).
+// NOTE: Not yet evaluated by soong_ui inside a synced AOSP tree (Phase 3).
 
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
