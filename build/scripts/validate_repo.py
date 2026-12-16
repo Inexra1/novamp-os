@@ -5,7 +5,7 @@ IMPORTANT:
 This script validates documentation links, directory layout, Android 13 XML manifest
 consistency (full SHA pinning, duplicate paths, remotes, version policy), Android.bp
 structural balance and module names, AIDL syntax basics, makefile LineageOS guards,
-6-app scope constraints (explicitly excluding novamp-music), Rust metadata & unsafe
+5-app scope constraints (explicitly excluding novamp-files and novamp-music), Rust metadata & unsafe
 guard, shell syntax, and proprietary binary blob guards.
 
 It does NOT compile AOSP, evaluate Soong blueprints, or prove that Android boots.
@@ -32,6 +32,7 @@ REQUIRED_PATHS = [
     "docs/device-compatibility-tulip.md",
     "docs/sdm636-compatibility-deep-dive.md",
     "docs/camera-hardware-research.md",
+    "docs/google-app-integration.md",
     "docs/rust-binder-aidl-design.md",
     "docs/android-13-build-readiness.md",
     "docs/architecture.md",
@@ -69,14 +70,13 @@ REQUIRED_PATHS = [
 
 EXPECTED_APPS = [
     "novamp-browser",
-    "novamp-files",
     "novamp-camera",
     "novamp-settings",
     "novamp-monitor",
     "novamp-notes",
 ]
 
-FORBIDDEN_APP_DIRS = ("novamp-music",)
+FORBIDDEN_APP_DIRS = ("novamp-music", "novamp-files")
 
 FORBIDDEN_BLOB_DIRS = ("device", "kernel", "vendor", "apps", "system")
 FORBIDDEN_BLOB_SUFFIXES = {
@@ -403,7 +403,7 @@ def main() -> int:
         return 1
 
     print(
-        "Repository validation passed (structure, 6-app scope, docs links, pinned manifests, "
+         "Repository validation passed (structure, 5-app scope, docs links, pinned manifests, "
         "blob guard, Android.bp, AIDL, pure-AOSP makefiles, shell syntax, Rust metadata)."
     )
     print("Note: This check does NOT compile AOSP or prove device bootability.")
