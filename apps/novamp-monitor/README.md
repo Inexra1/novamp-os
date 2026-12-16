@@ -1,14 +1,11 @@
 # Novamp Monitor (`apps/novamp-monitor/`)
 
-> **Status:** Phase 2 architecture specification (implementation begins in Phase 3/4).
+- **Package / Soong target:** `org.novamp.monitor` / `NovampMonitor` (`system_ext_specific: true`, signature cert, API 33)
+- **Status:** Phase 3 integration contract (no empty stubs created)
 
-## Architecture split
+## Implementation boundary
 
-- **UI / Framework layer (Kotlin/Java):** Minimal on-demand diagnostics viewer (memory availability, load average, storage headroom, verified `tulip` camera encoder budget summary).
-- **Data source (Rust):** Calls `INovampDiagnostics` (backed by `novamp-core`) or mirrors `novamp-diag --format json` output schema.
-
-## Strict safety rules (ADR-0007)
-
-- **On-demand refresh only** (zero continuous background service or wake-lock polling).
-- **Read-only:** NO "Boost RAM", NO "Clear Cache", NO "Kill Background Apps", NO kernel tuning sliders.
-- Honest advisory labels matching `novamp_core::policy::MemoryPressure` (`Normal`, `Elevated`, `Critical`).
+- **Kotlin/Java UI layer:** On-demand single-screen diagnostics viewer (manual refresh button; pauses cleanly on `onStop()` — zero background timer/service).
+- **IPC boundary:** Calls read-only `INovampDiagnostics` (`org.novamp.diagnostics`, backed by `novamp-core`) using signature permission `org.novamp.permission.READ_DIAGNOSTICS`; matches `novamp-diag --format json` semantics.
+- **MVP scope:** Available RAM %, advisory `MemoryPressure` (`normal`/`elevated`/`critical`), 1/5/15m load average, storage free space, static `tulip` camera budget view (4K excluded).
+- **Explicitly excluded (ADR-0007):** "Boost RAM", "Clear Cache", "Kill Apps", persistent foreground monitoring notification, wake locks.

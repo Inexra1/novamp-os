@@ -1,13 +1,12 @@
 # Novamp Notes (`apps/novamp-notes/`)
 
-> **Status:** Phase 2 architecture specification (implementation begins in Phase 3/4).
+- **Package / Soong target:** `org.novamp.notes` / `NovampNotes` (`product_specific: true`, API 33)
+- **Status:** Phase 3 integration contract (no empty stubs created)
 
-## Architecture split
+## Implementation boundary
 
-- **UI / Framework layer (Kotlin/Java):** Fast, offline-first plain-text / Markdown editor using app-private storage + explicit user-triggered export via Storage Access Framework.
-- **Native helper (Rust, optional):** Deterministic Markdown AST/parser, safe atomic file writes, and optional local encryption helper (no custom crypto primitives — only audited libraries approved before implementation).
-
-## Performance & battery principles
-
-- Instant cold start target; zero background sync daemon, zero cloud lock-in, zero analytics.
-- Minimal memory overhead suitable for rapid app switching on 4 GB RAM.
+- **Kotlin/Java UI layer:** Offline-first plain-text / Markdown editor using app-private files + user-initiated SAF import/export.
+- **Native Rust helper (optional):** Deterministic Markdown parser and atomic write-rename helper (no custom crypto; audited library required before adding encryption).
+- **Permissions:** Zero runtime permissions by default (no `INTERNET` needed in offline MVP!).
+- **MVP scope:** Fast cold start, folder/tag list, full-text search on demand, export `.md`/`.txt`.
+- **Deferred / out of scope:** Cloud sync, rich collaborative editing, background reminder daemon.

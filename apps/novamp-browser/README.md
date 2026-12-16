@@ -1,15 +1,13 @@
 # Novamp Browser (`apps/novamp-browser/`)
 
-> **Status:** Phase 2 architecture specification (implementation begins in Phase 3/4).
+- **Package / Soong target:** `org.novamp.browser` / `NovampBrowser` (`product_specific: true`, API 33)
+- **Status:** Phase 3 integration contract (no empty stubs created)
 
-## Architecture split
+## Implementation boundary
 
-- **UI / Framework layer (Kotlin/Java):** Uses Android 13's system `WebView` (`android.webkit.WebView`) rather than maintaining a multi-gigabyte Chromium fork — preserving storage, build time, and 4 GB RAM headroom.
-- **Native helper (Rust, optional):** Pure-std URL sanitization, bookmark parsing, and lightweight host-blocklist matching (no background proxy daemon).
-
-## Performance & battery principles
-
-- Single active WebView surface when possible; reclaim off-screen tabs smoothly without spawning extra background processes.
-- Hardware decoding delegated to SDM636 media codecs where supported.
-- No telemetry, ad-tech SDKs, or background push polling.
-- Explicit security note: WebView security updates depend on keeping Android System WebView up to date (especially important given AOSP 13 EOL `2025-12-01`).
+- **Kotlin/Java UI layer:** Uses Android System `WebView` (`android.webkit.WebView`) — no Chromium fork.
+- **Native Rust helper (optional, Phase 5):** Pure-std URL sanitizer and static host-blocklist matcher exposed via thin JNI (no background proxy service).
+- **Permissions:** `INTERNET` only (storage downloads delegated to SAF / `DownloadManager`).
+- **MVP scope:** Tab list with inactive tab teardown, history/bookmarks in app-private storage, private/no-persist tab mode, hardware media decode delegated to SDM636 codecs.
+- **Deferred / out of scope:** Sync cloud, extensions engine, built-in VPN, background push workers.
+- **Security caveat:** Depends on keeping Android System WebView updated (AOSP 13 EOL `2025-12-01`).

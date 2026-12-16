@@ -1,77 +1,46 @@
 # Camera Hardware Research — Xiaomi Redmi Note 6 Pro (`tulip`)
 
-> **Core honesty rule:** No camera recording mode is claimed to work on Novamp OS until tested on a physical Redmi Note 6 Pro running an Android 13 build. Every claim below distinguishes **verified upstream XML/blob metadata**, **published specs/community reports**, and **unproven targets**.
+> **Core honesty rule:** No camera recording mode is claimed to work on Novamp OS until tested on a physical Redmi Note 6 Pro running an Android 13 build. Every claim below separates **verified upstream XML/DTS/blob metadata**, **published specs/community reports**, and **unproven targets**.
 
-## 1. Verified hardware & ISP baseline
+## 1. Novamp Camera Phase 3 scope (ADR-0008 updated)
 
-- **ISP / SoC:** Qualcomm Spectra 160 ISP on Snapdragon 636 (published spec: up to 24 MP single / 16 MP dual capture).
-- **Camera sensor & actuator libraries verified in `LineageOS/android_device_xiaomi_twolip/proprietary-files.txt` (`5b0a7602e01d513db4a6166bded30cfec93b0567`, 570 of 646 device blobs are camera-related):**
+| Mode | Novamp priority | Planned? | Macroblock math | `media_profiles` | Measured encoder perf (`media_codecs_performance.xml`) | Status |
+| --- | --- | :---: | ---: | --- | --- | --- |
+| **1080p @ 30 fps** | **Required baseline** | Yes | 25.2% (`244,800`) | Declared (`cam0/1/2/3`) | AVC `40–40 fps`; HEVC `16–45 fps` | **Target baseline** (untested on device) |
+| **1080p @ 60 fps** | **Enhancement target** | Yes (gated) | 50.4% (`489,600`) | **Absent** | **Exceeds** measured AVC `40` & HEVC `45` fps | **Unproven** (likely HAL/encoder-limited; do NOT promise!) |
+| **1440p (2K) @ 30 fps** | **Optional** | Yes (gated) | 44.4% (`432,000`) | **Absent** | Not directly listed | **Unproven** (enable only if genuinely supported) |
+| **720p @ 30 fps** | **Fallback** | Yes | 11.1% (`108,000`) | Declared (`cam0/1/2/3`, 14 Mbps) | AVC `32–37 fps` | **Target fallback** (untested on device) |
+| **4K (`2160p`)** | **Explicitly excluded** | **NO** | 100% (`@30`) / 200% (`@60`) | `2160p@30` declared in XML only | HEVC `13–26 fps` | **Excluded from Novamp Camera planned modes** |
 
-| Position | Sensor module(s) in vendor list | Notes / ambiguity |
-| --- | --- | --- |
-| Rear main | **Samsung `S5K2L7`** (12 MP, f/1.9, Dual Pixel PDAF) + **`AK7374`** actuator | Ofilm and QTech multi-source chromatix variants |
-| Rear depth | **Samsung `S5K5E8`** (5 MP) | Secondary depth camera |
-| Front main | **Samsung `S5K3T1`** (20 MP, f/2.0) | Ofilm and Sunny variants; `libSonyIMX376*RmscLibrary.so` also present in blob list |
-| Front depth | **OmniVision `OV02A10`** (2 MP) | Secondary depth camera; `ov13855_eeprom` also listed upstream — **verify on real hardware** |
+**Strict prohibition:** Never fake frame rates, duplicate frames, or upscale lower-resolution video while labeling it native `1080p60` or `1440p30`.
 
-- **Android 13 HAL shim required:** `vendor/lib/hw/camera.sdm660.so` requires `patchelf` injection of **`libcamera_sdm660_shim.so`** (adapts 3-argument `GraphicBuffer::lock` to Android 13's 5-argument ABI).
-- **Important vendor encoder flags (`sdm660-common/vendor.prop`):**
-  - `persist.vendor.camera.preview.ubwc=0` (UBWC disabled on preview path)
-  - `vendor.vidc.enc.disable_bframes=1` (B-frames disabled)
-  - `vendor.vidc.enc.disable.pq=true` (encoder PQ disabled)
+## 2. Verified sensor hardware (cross-checked in kernel DTS & blob lists)
 
-## 2. Encoder ceiling vs. measured performance vs. declared profiles
+Confirmed directly in `LineageOS/android_kernel_xiaomi_sdm660 @ 365e6cb` (`tulip-camera-sensor-mtp.dtsi`) and `twolip/proprietary-files.txt @ 5b0a7602` (570 of 646 device blobs are camera-related):
 
-Inspected directly from `LineageOS/android_device_xiaomi_sdm660-common` (`lineage-20`):
+| Position | Sensor module(s) | Kernel DTS EEPROM node(s) | Notes |
+| --- | --- | --- | --- |
+| Rear main | **Samsung `S5K2L7`** (12 MP, f/1.9, DP-PDAF) + **`AK7374`** actuator | `tulip_s5k2l7_ofilm_i`, `tulip_s5k2l7_qtech_ii` | Multi-source Ofilm/QTech |
+| Rear depth | **Samsung `S5K5E8`** (5 MP) | `tulip_s5k5e8_ofilm_i` | Secondary rear |
+| Front main | **Samsung `S5K3T1`** (20 MP, f/2.0) | `tulip_s5k3T1_sunny_i` | `twolip/properties.mk` also uses `imx376_{ofilm,sunny}` tuning property names — verify on device |
+| Front depth | **OmniVision `OV02A10`** (2 MP) | `tulip_ov02a10_ofilm_ii`, `tulip_ov02a10_sunny_i` | Multi-source Ofilm/Sunny |
 
-### A. Declared codec ceilings (`configs/media_codecs.xml`)
-- Hardware AVC and HEVC encoders declare max resolution **`3840x2160`**, `blocks-per-second` max **`972,000`**, and `performance-point-3840x2160 = 24`.
-- Theoretical macroblock math (16×16 macroblocks):
-  - `1920x1080 @ 30 fps` = `8,160 * 30` = **`244,800` MB/s** (25.2% of `972,000`)
-  - `1920x1080 @ 60 fps` = `8,160 * 60` = **`489,600` MB/s** (50.4% of `972,000`)
-  - `2560x1440 @ 30 fps` = `14,400 * 30` = **`432,000` MB/s** (44.4% of `972,000`)
-  - `3840x2160 @ 30 fps` = `32,400 * 30` = **`972,000` MB/s** (100.0% of `972,000` — zero headroom!)
-  - `3840x2160 @ 60 fps` = **`1,944,000` MB/s** (200% — **impossible** on hardware encoder)
+- **HAL shim:** `twolip/extract-files.sh` adds `libcamera_sdm660_shim.so` (`sdm660-common/libshims/camera_sdm660_shim.cpp`) to `vendor/lib/hw/camera.sdm660.so`.
+- **Vendor flags (`twolip/properties.mk` / `init.device.rc`):** `persist.vendor.camera.HAL3.enabled=1`, `persist.vendor.camera.preview.ubwc=0`, `persist.vendor.camera.expose.aux=1`, `persist.camera.gyro.disable=0`.
+- **Encoder flags (`sdm660-common/vendor.prop`):** `vendor.vidc.enc.disable_bframes=1`, `vendor.vidc.enc.disable.pq=true`.
+- **High-speed profiles noted for reference:** `media_profiles_V1_0.xml` includes `cam0` `highspeed720p` (`240 fps`) and `highspeed1080p` (`120 fps`, 42 Mbps); those use `ConstrainedHighSpeedCaptureSession`, separate from standard `1080p60` video recording.
 
-### B. Measured encoder frame rates (`configs/media_codecs_performance.xml`)
-**Critical finding:** Real measured rates sit well below the theoretical macroblock limit:
-- **AVC (`OMX.qcom.video.encoder.avc`) `1920x1080`:** **`40–40 fps`** (`1280x720`: `32–37 fps` measured!)
-- **HEVC (`OMX.qcom.video.encoder.hevc`) `1920x1080`:** **`16–45 fps`**
-- **HEVC `3840x2160`:** **`13–26 fps`**
+## 3. Hardware encoder ceiling (factual reference)
 
-*(Note: A single third-party aggregator site claimed SDM636 supports `4K@60fps`. That directly contradicts Qualcomm/GSMArena specs, the `972,000` MB/s codec limit, and `performance-point-3840x2160=24`. We reject the `4K@60` claim.)*
+- `media_codecs.xml` hardware AVC and HEVC encoders declare max `3840x2160` and `blocks-per-second` max **`972,000`**.
+- `media_codecs_performance.xml` measured rates: AVC `720p` `32–37 fps`, AVC `1080p` `40–40 fps`, HEVC `1080p` `16–45 fps` (HEVC `2160p` `13–26 fps` — noted factually as why 4K is poor headroom, even though 4K is excluded from Novamp Camera).
+- GSMArena stock review reports stock camera caps at `1080p@30` (AVC ~16 Mbps, gyro EIS); XDA `tulip` GCam thread reports `60 fps` mode did not work.
 
-### C. Declared CamcorderProfiles (`configs/media_profiles_V1_0.xml`)
-- **Camera 0 (rear main) & Camera 2:** `1080p @ 30 fps`, `2160p @ 30 fps` (42 Mbps).
-- **Camera 1 (front main):** `1080p @ 30 fps`.
-- **Standard `1080p @ 60 fps` profile:** **NOT PRESENT.**
-- **Standard `2560x1440` (2K) profile:** **NOT PRESENT.**
-- **High-speed (`ConstrainedHighSpeedCaptureSession`) profiles on Camera 0:** `720p @ 240 fps`, `1080p @ 120 fps` (42 Mbps).
+## 4. Required physical-device validation tests (Phase 4+)
 
-### D. Community & review reports (unverified on Novamp OS)
-- **GSMArena review:** Stock MIUI camera caps recording at `1080p @ 30 fps` (AVC ~16 Mbps, mono audio 96 kbps, gyro EIS); Open Camera can record `4K @ 30 fps` on stock hardware.
-- **XDA GCam thread (`tulip`):** 4K@30 and slow-motion (120 fps more reliable than 240 fps) reported working; **`60 fps` video mode reported NOT working** on tested GCam ports.
-
-## 3. Honest recording-mode verdict matrix
-
-| Mode | Novamp priority | Macroblock math | `media_profiles` | Measured encoder perf | Status |
-| --- | --- | --- | --- | --- | --- |
-| **1080p @ 30 fps** | **Essential baseline** | 25.2% | Declared (cam0/1/2) | Within measured range | **Target baseline** (must validate on hardware) |
-| **1080p @ 60 fps** | **Primary enhancement target** | 50.4% | **Absent** | **Exceeds measured AVC 40 fps & HEVC 45 fps** | **Unproven / likely HAL- or encoder-limited** (investigate only; do NOT promise!) |
-| **1440p (2K) @ 30 fps** | Secondary investigation | 44.4% | **Absent** | Untested directly | **Unproven** (depends on Camera2 `StreamConfigurationMap` & encoder alignment) |
-| **2160p (4K) @ 30 fps** | Optional investigation | 100.0% | Declared (cam0/2, 42 Mbps) | HEVC measured 13–26 fps | **Unproven / thermal & dropped-frame risk** |
-| **2160p (4K) @ 60 fps** | Out of scope | **200%** | Absent | Impossible | **Unsupported hardware limit** |
-| **720p@240 / 1080p@120 high-speed** | Exploratory | High-speed path | Declared (cam0) | Separate session path | **Unproven** (community reports 120 fps > 240 fps reliability) |
-
-*(This exact encoder budget model is encoded in `rust/novamp-core/src/camera.rs` and surfaced via `novamp-diag --camera-profiles`.)*
-
-## 4. Phase 3 on-device Camera2 probe checklist
-
-Before enabling any mode above `1080p @ 30 fps` in **Novamp Camera**:
-
-1. Capture `dumpsys media.camera` on a booted Android 13 build (`CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES`, `SCALER_STREAM_CONFIGURATION_MAP`, `HIGH_SPEED_VIDEO_CONFIGURATIONS`, `INFO_SUPPORTED_HARDWARE_LEVEL`).
-2. Benchmark sustained 10-minute **1080p @ 30 fps** encoding (dropped frames, thermal throttling, battery drain, audio sync).
-3. Test whether **1080p @ 60 fps** is even exposed by `camera.sdm660.so`; if exposed, measure actual written frame timestamps in the MP4 container (never trust requested FPS!).
-4. Check `2560x1440 @ 30 fps` stream negotiation via `MediaRecorder` / `MediaCodec` surface input.
-5. Check `3840x2160 @ 30 fps` dropped frames, thermal rise, and file integrity.
-6. Confirm exact EIS (`CONTROL_VIDEO_STABILIZATION_MODES` / gyro metadata) availability.
+1. Run `dumpsys media.camera` on booted Android 13 build; record `INFO_SUPPORTED_HARDWARE_LEVEL`, `SCALER_STREAM_CONFIGURATION_MAP`, `CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES`, and `CONTROL_VIDEO_STABILIZATION_MODES`.
+2. **Baseline (`1080p30`) & fallback (`720p30`):** Record 10-minute sustained clips on rear and front cameras; verify audio/video sync, actual MP4 frame count & timestamps (`ffprobe`), thermal rise, and dropped-frame count.
+3. **Enhancement target (`1080p60`):** Only enable if Camera2 advertises a native `60 fps` range on `1920x1080` **and** `ffprobe` confirms genuine ~60 unique frames/s without duplication, stutter, or encoder fallback.
+4. **Optional (`1440p30`):** Only enable if `2560x1440` appears in `StreamConfigurationMap` and hardware `MediaCodec` accepts `2560x1440 @ 30 fps` cleanly with sustained frame delivery.
+5. Verify EIS/gyro metadata behavior (`persist.camera.gyro.disable=0`) and rear/front sensor switching.
+6. Keep `4K` (`2160p`) hidden/disabled regardless of `media_profiles` entries per ADR-0008.

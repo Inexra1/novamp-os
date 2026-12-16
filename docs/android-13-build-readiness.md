@@ -1,37 +1,38 @@
-# Android 13 Build Readiness Assessment (End of Phase 2)
+# Android 13 Build Readiness Assessment (End of Phase 3)
 
-> **Honest status: NOT YET BUILD-READY (Preparation Complete, Host & Blobs Pending).** No full AOSP 13 compilation, kernel build, vendor extraction, or device boot test has occurred.
+> **Honest status: PRE-BUILD SOURCE PREP COMPLETE — NOT YET COMPILED OR BOOT-TESTED.** No `repo sync`, `soong_ui`/`m` compilation, vendor blob extraction, kernel build, or physical device test has occurred.
 
-## 1. Readiness scorecard
+## 1. Correction of Phase 2 Git file counts (verified via `git diff --name-status a671dff..232ea6e`)
 
-| Workstream | Phase 2 status | Evidence / Gap |
+The Phase 2 written report listed `31 created, 13 modified`. The verified Git diff between Phase 1 (`a671dff`) and Phase 2 (`232ea6e`) is:
+
+- **Created (`A`):** **29** files
+- **Modified (`M`):** **15** files
+- **Removed (`D`):** **0** files
+- **Total:** **44 files changed** (`+1,924 / −237` lines)
+
+## 2. Phase 3 readiness scorecard
+
+| Workstream | Status | Evidence / remaining gap |
 | --- | --- | --- |
-| AOSP 13 base tag pinned | **Ready** | `android-13.0.0_r75` (Android 13 only; EOL `2025-12-01` documented) |
-| Local manifest (`novamp-aosp13-tulip.xml`) | **Ready (draft pinned)** | All active entries pinned to full 40-char SHAs verified `2026-12-16`; `TheMuppets` commented out |
-| Pure AOSP product config (`novamp_tulip`) | **Draft complete** | Zero `vendor/lineage` inheritance; needs Phase 3 decoupling of LineageOS extras in `sdm660.mk` |
-| Kernel spec (`4.19.325`) | **Ready (pinned)** | Full SHA + config fragments documented; `sda` vs `mmcblk0` & `zram` caveats documented |
-| Proprietary vendor blobs (1,141 entries) | **Blocked (missing input)** | Provenance & safe wrapper `extract-blobs.sh` ready; **no authorized stock dump or physical phone available** |
-| VINTF & Keymaster compatibility | **Blocked (needs check)** | `keymaster@4.0` vs `@3.0` mismatch unresolved until vendor blobs + `check-vintf-all` run |
-| SELinux enforcing policy | **Design ready** | Upstream `sepolicy-legacy-um` pinned; requires live `avc` audit post-boot |
-| Rust core & CLI (`novamp-core`, `novamp-diag`) | **Ready (CI-verified)** | Pure std, `#![forbid(unsafe_code)]`, MSRV `1.64.0`, `Android.bp` ready; untested inside Soong `m` |
-| Rust Binder/AIDL (`INovampDiagnostics`) | **Draft interface** | `.aidl` + `Android.bp` + design doc complete; needs Soong build check |
-| 6 Novamp apps structure | **Scaffolded (design)** | Browser, Files, Camera, Settings, Monitor, Notes (no Music); no Kotlin/Java app code yet |
-| Build host / cloud runner | **Blocked (no host)** | Free GitHub runners (~14 GB free disk, 16 GB RAM) cannot compile AOSP 13 |
-| Physical Redmi Note 6 Pro (`tulip`) | **Blocked (no device)** | Required for `blockdev`, sensor probe, Camera2 probe, extraction, and boot testing |
+| AOSP 13 base tag (`android-13.0.0_r75`) | **Ready** | Strictly Android 13; EOL `2025-12-01` documented |
+| Local manifest (`novamp-aosp13-tulip.xml`) | **Ready (SHA-pinned)** | All active repos pinned to 40-char SHAs; `TheMuppets` commented out |
+| Pure-AOSP `novamp_tulip` config | **Source-audited** | Decoupled from `twolip/device.mk`; `TARGET_SCREEN_HEIGHT := 2280` DTS-proven; `BoardConfig.mk` include order fixed; pre-build patches ready for `mmcblk0` & `TARGET_DEVICE=tulip` |
+| LineageOS stripping (`sdm660_pure_aosp.mk`) | **Pending sync** | Checklist in `device/xiaomi/tulip/patches/README.md` (`XiaomiDoze`, `IFAAService`, `livedisplay`, `trust`, `overlay-lineage`, `ANT+`, `FM2`) |
+| Rust workspace + `rust/Android.bp` | **CI-verified (Cargo)** | Shared `soong_namespace {}` added; `#![forbid(unsafe_code)]`; MSRV `1.64.0`; **NOT** tested under `soong_ui` |
+| AIDL (`INovampDiagnostics`) | **Syntax-checked draft** | `org.novamp.diagnostics-rust` (`unstable: true`) corrected; **NOT** compiled with `aidl` / Soong |
+| Camera policy (`720p30`/`1080p30`/`1080p60`/`1440p30`, **no 4K**) | **Aligned & unit-tested** | Updated across `camera.rs`, `novamp-diag`, `apps/novamp-camera`, docs & ADR-0008 |
+| Proprietary blobs (1,141 entries) | **Blocked (no dump/phone)** | Provenance & `blob_fixup()` paths corrected; `--verify-only` added; zero blobs committed |
+| VINTF & Keymaster (`@3.0` service vs `@4.0.vendor` lib) | **Blocked (needs check)** | Root-level `manifest.xml` paths fixed; requires `readelf` + `m check-vintf-all` |
+| Pre-build tree validator (`check_aosp_tree.py`) | **Ready (`--self-test` OK)** | Validates synced tree for `tulip` filter, `sda`, Lineage leftovers, blobs, Keymaster |
+| Build host & physical `tulip` device | **Blocked (unavailable)** | Free GitHub runners (~14 GB free SSD) cannot build AOSP 13 |
 
-## 2. Cloud & local build compute reality (free vs. paid)
+## 3. What CANNOT be tested in the Phase 3 sandbox
 
-| Option | Cost | Feasibility for pure AOSP 13 |
-| --- | --- | --- |
-| GitHub Actions free runners | Free | **Impossible** for full AOSP 13 (~300+ GB sync+out); excellent for `repo-checks` + `rust-quality` + `rust-msrv` |
-| Owned local Linux x86_64 PC/workstation | Hardware only | **Best value** (32–64 GB RAM, 500 GB NVMe, `ccache`) |
-| Temporary on-demand cloud x86_64 VM | Paid (hourly) | Feasible only if explicitly budgeted for Phase 3 compile sprints (stop immediately after build!) |
-| Oracle Cloud Free Tier ARM64 | Free | **Poor fit** — AOSP 13 `prebuilts/` host toolchain assumes `linux-x86_64` |
+The sandbox lacks `repo`, `soong_ui`, `bpfmt`, `aidl`, `javac`, `kotlinc`, `gradle`, `rustc`, `cargo`, `clang`, `adb`, and any AOSP checkout or proprietary dump. Consequently:
 
-## 3. Critical blockers before first image build
-
-1. **Provision an x86_64 build host** (32+ GB RAM, 350–500 GB SSD) and run `repo sync`.
-2. **Audit `sdm660-common/sdm660.mk` + `hardware/google/pixel` override** in pure AOSP `r75` (strip Lineage-only modules).
-3. **Supply an authorized `tulip` stock dump (or connected unit)** and run `vendor/xiaomi/tulip/extract-blobs.sh`.
-4. **Resolve `keymaster@3.0` vs `@4.0`** and pass `m check-vintf-all`.
-5. **Verify exact physical hardware details** (`blockdev --getsize64`, panel variant, fingerprint sensor, populated camera modules, `boot.img` header).
+- `Android.bp` files are **NOT** Soong-build-tested (only structural delimiter/module/name checks).
+- `INovampDiagnostics.aidl` is **NOT** `aidl`-compiler-tested.
+- Rust crates are verified by **GitHub Actions** (`cargo fmt`, `clippy`, `test`, `doc`, `rustc 1.64.0`), **NOT** by AOSP Soong.
+- Product makefiles (`*.mk`) are **NOT** Kati-evaluated.
+- No ROM, boot image, or camera mode is verified on hardware.

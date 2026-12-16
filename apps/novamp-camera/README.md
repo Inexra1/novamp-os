@@ -1,24 +1,22 @@
 # Novamp Camera (`apps/novamp-camera/`)
 
-> **Status:** Phase 2 architecture specification — grounded in verified `tulip` metadata ([docs/camera-hardware-research.md](../../docs/camera-hardware-research.md), [ADR-0008](../../docs/decisions/0008-camera-target-modes-and-validation-gate.md)). **No recording mode is claimed to work until tested on physical hardware.**
+- **Package / Soong target:** `org.novamp.camera` / `NovampCamera` (`product_specific: true`, API 33)
+- **Status:** Phase 3 integration contract — **NO recording mode claimed working yet** ([docs/camera-hardware-research.md](../../docs/camera-hardware-research.md), [ADR-0008](../../docs/decisions/0008-camera-target-modes-and-validation-gate.md)).
 
-## Architecture split
+## Implementation boundary
 
-- **UI / Framework layer (Kotlin/Java):** Android 13 **Camera2 API** (`CameraManager`, `CameraCaptureSession`) + `MediaCodec` / `MediaMuxer` recording pipeline.
-- **Native layer (C/C++ NDK/JNI + Rust config evaluator):**
-  - Shared `novamp_core::camera` budget model (`rust/novamp-core/src/camera.rs`) documents SDM636 ceilings and prevents unrealistic presets.
-  - Selective C/C++ native layer only where measured latency demands it (YUV/buffer handling, gyro/EIS timestamp math, frame-drop instrumentation).
+- **Kotlin/Java UI & capture layer:** Android 13 Camera2 API (`CameraManager`, `CameraCaptureSession`) + `MediaCodec` / `MediaMuxer`.
+- **Native layer:** Shared `novamp_core::camera` budget model (`rust/novamp-core/src/camera.rs`); selective C/C++ NDK/JNI only where measured latency requires it (buffer copies, gyro/EIS timestamps, frame-drop logging).
+- **Permissions:** `CAMERA`, `RECORD_AUDIO`, scoped `MediaStore` write (optional location off by default).
 
-## Recording mode policy for Redmi Note 6 Pro (`tulip`)
+## Phase 3 recording mode contract (`tulip` — **4K excluded**)
 
-| Mode | Policy | Verified Phase 2 evidence |
+| Mode | Policy | Hardware evidence |
 | --- | --- | --- |
-| **1080p @ 30 fps** | **Essential baseline** | Declared in `media_profiles_V1_0.xml` (rear `cam0`/`cam2`, front `cam1`) |
-| **1080p @ 60 fps** | **Primary enhancement target (gated)** | **Not** in `media_profiles_V1_0.xml`; measured AVC `1080p` is `40–40 fps`, HEVC `16–45 fps`; community reports `60 fps` broken on GCam |
-| **1440p (2K) @ 30 fps** | Exploratory (gated) | **Not** in `media_profiles_V1_0.xml`; requires Camera2 `StreamConfigurationMap` check |
-| **2160p (4K) @ 30 fps** | Optional / thermal-gated | Declared at 42 Mbps; HEVC measured `13–26 fps` |
-| **2160p (4K) @ 60 fps** | **Disabled** | Exceeds encoder `972,000` MB/s limit by 2× |
+| **1080p @ 30 fps** | **Required baseline** | In `media_profiles_V1_0.xml`; AVC measured `40–40 fps` |
+| **1080p @ 60 fps** | **Enhancement target (gated)** | Absent from `media_profiles_V1_0.xml`; exceeds measured AVC `40` & HEVC `45` fps; enable only if `ffprobe` verifies ~60 unique fps |
+| **1440p @ 30 fps** | **Optional (gated)** | Absent from `media_profiles_V1_0.xml`; enable only if advertised by Camera2 & accepted by hardware encoder |
+| **720p @ 30 fps** | **Fallback** | In `media_profiles_V1_0.xml` (14 Mbps); AVC measured `32–37 fps` |
+| **4K (`2160p`)** | **Explicitly excluded** | Hidden/disabled per Phase 3 scope & ADR-0008 |
 
-## Mandatory runtime design rule
-
-Query `CameraCharacteristics` (`SCALER_STREAM_CONFIGURATION_MAP`, `CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES`, `CONTROL_VIDEO_STABILIZATION_MODES`, `HIGH_SPEED_VIDEO_CONFIGURATIONS`) and `MediaCodecList` dynamically at launch. Never hardcode unsupported resolutions or frame rates, and verify written MP4 frame timestamps in Phase 3 tests.
+**Prohibitions:** Never duplicate frames, fake FPS metadata, or upscale video to claim native recording support.

@@ -1,14 +1,11 @@
 # Novamp Settings (`apps/novamp-settings/`)
 
-> **Status:** Phase 2 architecture specification (implementation begins in Phase 3/4).
+- **Package / Soong target:** `org.novamp.settings` / `NovampSettings` (`system_ext_specific: true`, `privileged: true`, signature cert, API 33)
+- **Status:** Phase 3 integration contract (no empty stubs created)
 
-## Architecture split
+## Implementation boundary
 
-- **UI / Framework layer (Kotlin/Java):** Lightweight modular companion app / `system_ext` preferences panel paired with pure AOSP Settings (plus minimal RRO overlays) instead of maintaining a heavy fork of `packages/apps/Settings`.
-- **IPC / Rust integration:** Consumes read-only `INovampDiagnostics` over Binder/AIDL ([system/aidl/](../../system/aidl/README.md)) gated by signature permission `org.novamp.permission.READ_DIAGNOSTICS`.
-
-## Scope
-
-- Novamp OS version/base transparency (`AOSP 13`, target `tulip`, patch-level honesty).
-- Safe battery/display/camera-capability info views (read-only diagnostics).
-- **Explicitly excluded:** toggles that alter kernel VM parameters, disable SELinux, or aggressively kill background apps.
+- **Kotlin/Java UI layer:** Modular `system_ext` companion linked into AOSP Settings via dynamic preference hooks / minimal RRO overlays — **no** full fork of `packages/apps/Settings`.
+- **IPC boundary:** Calls read-only `INovampDiagnostics` (`org.novamp.diagnostics` AIDL, Rust backend) gated by signature permission `org.novamp.permission.READ_DIAGNOSTICS`.
+- **MVP scope:** Honest build metadata (`AOSP 13`, `tulip`, `VENDOR_SECURITY_PATCH` transparency), link to `NovampMonitor`, read-only camera capability report viewer.
+- **Explicitly excluded:** Kernel VM sliders, SELinux-permissive toggle, CPU overclocking, background process killer toggles.
