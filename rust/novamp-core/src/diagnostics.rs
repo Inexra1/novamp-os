@@ -130,10 +130,12 @@ pub fn parse_meminfo(input: &str) -> Result<MemInfo, DiagnosticsError> {
         match key {
             "MemTotal" | "MemFree" | "MemAvailable" | "Buffers" | "Cached" | "SwapTotal"
             | "SwapFree" => {
-                let parsed = value_token.parse::<u64>().map_err(|_| DiagnosticsError::Parse {
-                    source: "/proc/meminfo",
-                    detail: format!("invalid integer for {key}: {value_token:?}"),
-                })?;
+                let parsed = value_token
+                    .parse::<u64>()
+                    .map_err(|_| DiagnosticsError::Parse {
+                        source: "/proc/meminfo",
+                        detail: format!("invalid integer for {key}: {value_token:?}"),
+                    })?;
                 match key {
                     "MemTotal" => total_kib = Some(parsed),
                     "MemFree" => free_kib = Some(parsed),
@@ -343,10 +345,12 @@ pub fn parse_thermal_temp(
         });
     }
     let clean_temp = raw_temp.trim();
-    let millicelsius = clean_temp.parse::<i32>().map_err(|_| DiagnosticsError::Parse {
-        source: "sysfs thermal zone",
-        detail: format!("invalid millicelsius reading: {clean_temp:?}"),
-    })?;
+    let millicelsius = clean_temp
+        .parse::<i32>()
+        .map_err(|_| DiagnosticsError::Parse {
+            source: "sysfs thermal zone",
+            detail: format!("invalid millicelsius reading: {clean_temp:?}"),
+        })?;
 
     if !(MIN_THERMAL_MILLICELSIUS..=MAX_THERMAL_MILLICELSIUS).contains(&millicelsius) {
         return Err(DiagnosticsError::Parse {

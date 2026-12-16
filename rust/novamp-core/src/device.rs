@@ -123,8 +123,14 @@ mod tests {
         assert_eq!(profile.partition_scheme, PartitionScheme::StaticNonAb);
         assert_eq!(profile.static_partitions.boot_bytes, 64 * 1024 * 1024);
         assert_eq!(profile.static_partitions.recovery_bytes, 64 * 1024 * 1024);
-        assert_eq!(profile.static_partitions.system_bytes, 3 * 1024 * 1024 * 1024);
-        assert_eq!(profile.static_partitions.vendor_bytes, 2 * 1024 * 1024 * 1024);
+        assert_eq!(
+            profile.static_partitions.system_bytes,
+            3 * 1024 * 1024 * 1024
+        );
+        assert_eq!(
+            profile.static_partitions.vendor_bytes,
+            2 * 1024 * 1024 * 1024
+        );
         assert_eq!(profile.static_partitions.cache_bytes, 256 * 1024 * 1024);
         assert_eq!(profile_for_codename("lavender"), None);
     }

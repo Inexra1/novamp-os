@@ -69,15 +69,21 @@ where
             "-h" | "--help" => return Ok(None),
             "--device" => opts.device_only = true,
             "--meminfo" => {
-                let path = iter.next().ok_or_else(|| "missing value for --meminfo".to_string())?;
+                let path = iter
+                    .next()
+                    .ok_or_else(|| "missing value for --meminfo".to_string())?;
                 opts.meminfo_path = PathBuf::from(path);
             }
             "--loadavg" => {
-                let path = iter.next().ok_or_else(|| "missing value for --loadavg".to_string())?;
+                let path = iter
+                    .next()
+                    .ok_or_else(|| "missing value for --loadavg".to_string())?;
                 opts.loadavg_path = PathBuf::from(path);
             }
             "--format" => {
-                let value = iter.next().ok_or_else(|| "missing value for --format".to_string())?;
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "missing value for --format".to_string())?;
                 opts.format = match value.as_str() {
                     "text" => OutputFormat::Text,
                     "json" => OutputFormat::Json,
@@ -248,7 +254,9 @@ fn run() -> Result<(), String> {
 
     let mem = read_meminfo(&opts.meminfo_path)
         .map_err(|err| format!("{}: {err}", opts.meminfo_path.display()))?;
-    let assessment = MemoryPolicy::default().evaluate(&mem).map_err(|err| err.to_string())?;
+    let assessment = MemoryPolicy::default()
+        .evaluate(&mem)
+        .map_err(|err| err.to_string())?;
     let load = read_loadavg(&opts.loadavg_path)
         .map_err(|err| format!("{}: {err}", opts.loadavg_path.display()))?;
 
