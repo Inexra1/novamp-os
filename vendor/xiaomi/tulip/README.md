@@ -1,25 +1,33 @@
-# `vendor/xiaomi/tulip/` — Proprietary Vendor Blob Policy
+# `vendor/xiaomi/tulip/` — Proprietary Blob Policy & Reproducible Extraction
 
-**No proprietary vendor blobs are stored in this repository.**
+Novamp OS **never** stores copyrighted or proprietary vendor binaries, firmware images, or generated proprietary makefiles in Git ([ADR-0006](../../../docs/decisions/0006-proprietary-vendor-blobs-policy.md)).
 
-Do **not** commit `.so`, `.bin`, `.mbn`, `.elf`, `.img`, firmware files, or extracted `proprietary/` trees here. `.gitignore` and `build/scripts/validate_repo.py` enforce this rule. See [ADR-0006](../../../docs/decisions/0006-proprietary-vendor-blobs-policy.md).
+## Contents
 
-## Provenance summary (verified 2026-12-16)
+| File | Purpose |
+| --- | --- |
+| [provenance.md](provenance.md) | Verified 1,141-entry blob breakdown (`646` `twolip` + `489` core + `4` FM + `2` IR), OEM firmware sources, and required `blob_fixup()` `patchelf` patches. |
+| [extract-blobs.sh](extract-blobs.sh) | Safe wrapper script validating an AOSP 13 workspace and invoking upstream `extract-files.sh` against an authorized local firmware dump or connected `adb` device (`--dry-run` supported). |
 
-Inspected headers from upstream `proprietary-files.txt` on `lineage-20`:
+## Quick usage (Phase 3 build host)
 
-- **`LineageOS/android_device_xiaomi_twolip`** (685 lines):
-  - Camera HAL/libs/configs/firmware: `tulip V10.3.6.0.PEKMIXM`
-  - Camera watermark & Wi-Fi firmware: `jasmine V11.0.8.0.QDIMIXM`
-  - Sensors (subset): `PL2_sprout` Android 10 `QKQ1.190828.002 00WW_4_150`
-  - Audio ACDB/`tas2557`, Goodix fingerprint, Gatekeeper, Keymaster QTI, thermal, graphics firmware
-- **`LineageOS/android_device_xiaomi_sdm660-common`** (555 lines):
-  - Primary: `jasmine V11.0.28.0.QDIMIXM`
-  - Secondary: `Cat S62 Pro` Android 11 `RKQ1.210406.002 1.015.00`
-  - Additional: `wayne V11.0.3.0.PDCCNXM` (Mlipay), `jason V12.0.1.0.PCHCNXM` (Soter), `caymanslm SKQ1.211103.001` (power-off alarm)
+```sh
+# Validate paths first without extracting:
+vendor/xiaomi/tulip/extract-blobs.sh \
+  --aosp-root ~/novamp-aosp13 \
+  --src /path/to/authorized-stock-dump \
+  --dry-run
 
-## Obtaining blobs locally in Phase 2
+# Run extraction:
+vendor/xiaomi/tulip/extract-blobs.sh \
+  --aosp-root ~/novamp-aosp13 \
+  --src /path/to/authorized-stock-dump
+```
 
-1. Acquire firmware legally for your own hardware (final stock Global MIUI for `tulip`: `V12.0.1.0.PEKMIXM`, Android 9, or `V10.3.6.0.PEKMIXM` for camera blobs matching upstream SHA-1 hashes) or pull from an authorized device over ADB.
-2. Run the upstream `extract-files.sh` workflow locally inside your AOSP workspace (requires `LineageOS/android_tools_extract-utils`).
-3. Note: Public community mirrors such as `TheMuppets/proprietary_vendor_xiaomi_twolip` and `TheMuppets/proprietary_vendor_xiaomi_sdm660-common` exist for reference, but **their availability does not grant redistribution permission** for copyrighted Qualcomm/Xiaomi binaries.
+Or extract directly from an owned device with USB debugging enabled by omitting `--src` (defaults to `adb`).
+
+## Remaining blockers
+
+- No physical `tulip` unit or authorized stock dump was available during Phase 2, so blob extraction has **not** been executed yet.
+- Cross-device OEM blobs used by upstream `sdm660-common` (`jasmine`, `wayne`, `jason`, `S62Pro`, `caymanslm`) require legal review before any public binary redistribution.
+- `camera.sdm660.so` ABI shim (`libcamera_sdm660_shim.so`) must be verified on Android 13 runtime after extraction.
