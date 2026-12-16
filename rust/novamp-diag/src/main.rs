@@ -414,6 +414,7 @@ mod tests {
         let json = format_camera_json();
         assert!(json.contains("\"verification\": \"untested_on_device\""));
         assert!(json.contains("\"label\": \"1080p30\""));
-        assert!(json.contains("\"status\": \"exceeds_hardware_limit\""));
+        assert!(json.contains("\"label\": \"720p30\""));
+        assert!(json.contains("\"priority\": \"fallback\""));
     }
 }
