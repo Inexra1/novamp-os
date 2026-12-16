@@ -1,24 +1,20 @@
-# Reproducible Pure AOSP Android 13 Build Guide (Draft — Phase 2)
+# Reproducible Pure AOSP Android 13 Build Guide (Phase 3)
 
-> **Status:** This build guide has **not yet been executed end-to-end** because no AOSP build host, proprietary vendor blobs, or physical `tulip` test unit were available during Phase 2. Treat every build command below as a reproducible Phase 3 procedure to verify and refine once a host is provisioned.
+> **Status:** This build guide has **not yet been executed end-to-end** because no x86_64 AOSP build host, authorized proprietary vendor dump, or physical `tulip` test unit was available during Phase 3. Free GitHub-hosted runners **cannot** compile full AOSP 13 (~14 GB usable SSD).
 
-## 1. Realistic build host & cloud requirements
+## 1. Realistic x86_64 Linux build host requirements
 
-Full pure AOSP Android 13 (`android-13.0.0_r75`) compilation cannot run on free GitHub-hosted runners:
+| Stage / resource | Minimum | Recommended | Notes |
+| --- | --- | --- | --- |
+| CPU / architecture | 8 cores x86_64 | 16+ cores x86_64 | AOSP 13 `prebuilts/` (Clang, `rustc 1.64.0`, `soong_ui`) require `linux-x86_64` |
+| Memory (RAM) | 32 GB (+ 16–32 GB swap) | 64 GB | Soong/Java/Metalava/Kati peak high during clean builds |
+| Synced source tree | ~140–170 GB | ~180 GB | `--depth=1 -c --no-clone-bundle --no-tags` |
+| `out/` build artifacts | ~130–200 GB | ~220 GB | Grows quickly with `userdebug` intermediates |
+| `ccache` cache | 50 GB | 75–100 GB | Optional but saves hours on incremental builds |
+| **Total disk (SSD/NVMe)** | **350 GB SSD** | **500 GB NVMe** | Avoid HDDs (extremely slow link/dex stages) |
+| GitHub-hosted `ubuntu-latest` | 4 vCPU / 16 GB / ~14 GB free | — | **NOT viable** for AOSP 13; used solely for lightweight CI |
 
-| Environment | CPU | RAM | Free Disk | Verdict for full AOSP 13 |
-| --- | --- | --- | --- | --- |
-| GitHub-hosted `ubuntu-latest` (free public) | 4 vCPU (typical) | 16 GB | ~14 GB usable | **Not viable** (sync alone exceeds disk) |
-| Free cloud shells / Colab / low-tier VPS | 1–4 vCPU | 4–16 GB | 20–100 GB | **Not viable** |
-| Minimum local / dedicated workstation | 8+ cores x86_64 | 32 GB (+ swap) | 350 GB SSD | **Viable** (slow: multi-hour clean build) |
-| Recommended build host | 16+ cores x86_64 | 64 GB | 500 GB NVMe (+ `ccache` 50–100 GB) | **Recommended** |
-
-- **Architecture note:** Use **x86_64 Linux** (Ubuntu 22.04 LTS recommended). AOSP 13 `prebuilts/` host binaries (including `prebuilts/rust` `rustc 1.64.0`, Clang, and `soong_ui`) target `linux-x86`.
-- **Cloud cost reality:** There is no reliable free cloud tier for full AOSP 13 compilation; prefer an owned local workstation/SSD or an explicitly budgeted temporary x86_64 build VM. Keep GitHub Actions strictly for lightweight CI (`repo-checks`, `rust-quality`, `rust-msrv`).
-
-## 2. Host prerequisites (Ubuntu 22.04 LTS)
-
-Install standard AOSP build packages (per AOSP build documentation):
+## 2. Host packages (Ubuntu 22.04 LTS x86_64)
 
 ```sh
 sudo apt-get update && sudo apt-get install -y \
@@ -26,80 +22,123 @@ sudo apt-get update && sudo apt-get install -y \
   git git-lfs gnupg gperf lib32ncurses5-dev lib32readline-dev \
   lib32z1-dev libelf-dev liblz4-tool libncurses5 libncurses5-dev \
   libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush \
-  python3 python-is-python3 rsync schedtool squashfs-tools xsltproc zip zlib1g-dev
+  python3 python-is-python3 rsync schedtool squashfs-tools xsltproc zip zlib1g-dev \
+  binutils patch
 ```
 
-Configure `ccache`:
+Configure `repo` and `ccache`:
 
 ```sh
+mkdir -p ~/.local/bin
+curl -sSf https://storage.googleapis.com/git-repo-downloads/repo -o ~/.local/bin/repo
+chmod +x ~/.local/bin/repo
+export PATH="$HOME/.local/bin:$PATH"
+
 export USE_CCACHE=1
 export CCACHE_EXEC=/usr/bin/ccache
 ccache -M 50G
 ```
 
-## 3. Sync pure AOSP Android 13 (`android-13.0.0_r75`)
+## 3. Initialize & sync pure AOSP Android 13 (`android-13.0.0_r75`)
 
 ```sh
-mkdir -p ~/novamp-aosp13 && cd ~/novamp-aosp13
+export NOVAMP_REPO=/path/to/novamp-os
+export AOSP_ROOT=~/novamp-aosp13
+
+mkdir -p "$AOSP_ROOT" && cd "$AOSP_ROOT"
 repo init -u https://android.googlesource.com/platform/manifest \
   -b refs/tags/android-13.0.0_r75 \
   --depth=1
 
 mkdir -p .repo/local_manifests
-cp /path/to/novamp-os/build/manifests/novamp-aosp13-tulip.xml \
+cp "$NOVAMP_REPO/build/manifests/novamp-aosp13-tulip.xml" \
   .repo/local_manifests/novamp-aosp13-tulip.xml
 
-repo sync -c --no-clone-bundle --no-tags -j$(nproc)
+repo sync -c --no-clone-bundle --no-tags -j"$(nproc)"
 ```
 
-*(Note: verify that `repo sync` does not report duplicate-path errors with AOSP's `hardware/google/pixel` or `external/json-c`; if `external/json-c` already exists on `r75`, add `<remove-project>` or drop the entry during Phase 3.)*
+*(If `repo sync` reports duplicate paths for `external/json-c` or `hardware/google/pixel`, follow the `<remove-project>` notes inside `build/manifests/novamp-aosp13-tulip.xml`.)*
 
-## 4. Link Novamp OS layers into the AOSP tree
-
-Keep `novamp-os` checked out cleanly and expose its components inside the AOSP workspace (adjust symlinks/paths once Soong integration is validated):
+## 4. Link Novamp OS layers & apply Phase 3 pre-build patches
 
 ```sh
-ln -s /path/to/novamp-os/rust       vendor/novamp/rust
-ln -s /path/to/novamp-os/system     vendor/novamp/system
-ln -s /path/to/novamp-os/device/xiaomi/tulip device/xiaomi/tulip
+mkdir -p "$AOSP_ROOT/vendor/novamp"
+ln -s "$NOVAMP_REPO/rust"                "$AOSP_ROOT/vendor/novamp/rust"
+ln -s "$NOVAMP_REPO/system"              "$AOSP_ROOT/vendor/novamp/system"
+ln -s "$NOVAMP_REPO/device/xiaomi/tulip" "$AOSP_ROOT/device/xiaomi/tulip"
+
+# Apply source-proven eMMC mmcblk0 & TARGET_DEVICE=tulip patches:
+git -C "$AOSP_ROOT/device/xiaomi/sdm660-common" apply \
+  "$NOVAMP_REPO/device/xiaomi/tulip/patches/0001-sdm660-common-emmc-mmcblk0.patch"
+git -C "$AOSP_ROOT/device/xiaomi/sdm660-common" apply \
+  <(sed -n '1,20p' "$NOVAMP_REPO/device/xiaomi/tulip/patches/0002-tulip-target-device-filter.patch")
+git -C "$AOSP_ROOT/device/xiaomi/twolip" apply \
+  <(sed -n '1,10p;21,30p' "$NOVAMP_REPO/device/xiaomi/tulip/patches/0002-tulip-target-device-filter.patch")
 ```
 
-## 5. Extract proprietary vendor blobs locally (NO blobs in Git)
+Also follow the pure-AOSP decoupling checklist in [device/xiaomi/tulip/patches/README.md](../../device/xiaomi/tulip/patches/README.md) (`sdm660_pure_aosp.mk`, strip `vendor.lineage.livedisplay` / `com.dsi.ant` / `vendor.qti.hardware.fm` from `sdm660-common/manifest.xml`).
 
-See [vendor/xiaomi/tulip/README.md](../../vendor/xiaomi/tulip/README.md) and [provenance.md](../../vendor/xiaomi/tulip/provenance.md):
+## 5. Extract & verify proprietary vendor blobs locally (NO blobs in Git)
 
 ```sh
-/path/to/novamp-os/vendor/xiaomi/tulip/extract-blobs.sh \
-  --aosp-root ~/novamp-aosp13 \
-  --src /path/to/authorized-stock-dump-or-adb
+"$NOVAMP_REPO/vendor/xiaomi/tulip/extract-blobs.sh" \
+  --aosp-root "$AOSP_ROOT" \
+  --src /path/to/authorized-stock-dump \
+  --dry-run
+
+"$NOVAMP_REPO/vendor/xiaomi/tulip/extract-blobs.sh" \
+  --aosp-root "$AOSP_ROOT" \
+  --src /path/to/authorized-stock-dump
+
+"$NOVAMP_REPO/vendor/xiaomi/tulip/extract-blobs.sh" \
+  --aosp-root "$AOSP_ROOT" \
+  --verify-only
 ```
 
-Use `--dry-run` first to verify all required directories and tools exist without executing extraction.
-
-## 6. First incremental validation order (recommended for Phase 3)
-
-Do **not** jump straight to flashing a full image. Validate in layers:
+## 6. Run pre-build workspace verification
 
 ```sh
+python3 "$NOVAMP_REPO/build/scripts/check_aosp_tree.py" --aosp-root "$AOSP_ROOT"
+```
+
+## 7. Build environment setup, product selection & incremental build commands
+
+```sh
+cd "$AOSP_ROOT"
 source build/envsetup.sh
 lunch novamp_tulip-userdebug
 
-# 1. Verify Novamp Rust foundation compiles under AOSP 13 Soong (rustc 1.64.0)
-m libnovamp_core libnovamp_core_test novamp-diag
+# Stage 1: Verify Novamp Rust workspace & AIDL interface under Soong (rustc 1.64.0)
+m libnovamp_core libnovamp_core_test novamp-diag org.novamp.diagnostics-rust
 atest libnovamp_core_test
 
-# 2. Verify VINTF manifests & compatibility matrices
+# Stage 2: Verify VINTF manifests & Keymaster @3.0 vs @4.0.vendor compatibility
 m check-vintf-all
 
-# 3. Attempt kernel + boot/vendor/system image build (record exact sizes for ADR-0004!)
+# Stage 3: Build first images (record exact sizes!)
 m bootimage systemimage vendorimage
-ls -lh out/target/product/tulip/{boot,system,vendor}.img
 ```
 
-## 7. Known Phase 3 checks required before any device flash
+*(Note: `device/xiaomi/tulip/device.mk` requires Stage 1's pure-AOSP `sdm660_pure_aosp.mk` hardware package list to be populated before a bootable image is complete.)*
 
-- Verify `system.img` <= `3,221,225,472` bytes (3.0 GiB) and `vendor.img` <= `2,147,483,648` bytes (2.0 GiB).
-- Verify `boot.img` header version and kernel DTB/ramdisk limits against a stock `tulip` dump (`unpack_bootimg`).
-- Verify `blockdev --getsize64` on physical hardware before ever enabling retrofitted dynamic partitions.
-- Verify recovery compatibility (never mix Linux 4.4 recovery with Linux 4.19 ROM).
-- Back up EFS/`persist`/stock partitions before flashing any dedicated test unit.
+## 8. Expected output locations, partition limits & checksums
+
+Outputs appear under `$AOSP_ROOT/out/target/product/tulip/`:
+
+| Artifact | Expected path | Partition ceiling (static non-A/B) |
+| --- | --- | --- |
+| Boot image | `out/target/product/tulip/boot.img` | `67,108,864` bytes (64 MiB) |
+| System image | `out/target/product/tulip/system.img` | `3,221,225,472` bytes (3.0 GiB) |
+| Vendor image | `out/target/product/tulip/vendor.img` | `2,147,483,648` bytes (2.0 GiB) |
+| Recovery image (if built) | `out/target/product/tulip/recovery.img` | `67,108,864` bytes (64 MiB) |
+
+Verify sizes and record reproducible checksums before archiving or any future test flash:
+
+```sh
+cd "$AOSP_ROOT/out/target/product/tulip"
+stat -c '%n: %s bytes' boot.img system.img vendor.img
+sha256sum boot.img system.img vendor.img > novamp-tulip-aosp13.sha256
+sha256sum -c novamp-tulip-aosp13.sha256
+```
+
+Do **not** flash a physical device until `blockdev --getsize64`, stock partition backups (`persist`/EFS/`boot`), 4.19 recovery compatibility, and `check-vintf-all` are verified.

@@ -1,10 +1,10 @@
 # novamp-os
 
-**Novamp OS** is a lightweight custom Android operating system project based on **pure AOSP Android 13 (API 33)**, targeting the **Xiaomi Redmi Note 6 Pro (`tulip` / LineageOS `twolip`)**, **4 GB RAM / 64 GB storage**, ARM64, Qualcomm Snapdragon 636 (`SDM660` family), with selective **Rust** native components.
+**Novamp OS** is a lightweight custom Android operating system project based on **pure AOSP Android 13 (API 33)**, targeting the **Xiaomi Redmi Note 6 Pro (`tulip` / LineageOS `twolip`)**, **4 GB RAM / 64 GB eMMC 5.1 storage**, ARM64, Qualcomm Snapdragon 636 (`SDM660` family), with selective **Rust** native components.
 
-> **Project status — Phase 2 (Device Integration & Android 13 Preparation)**
+> **Project status — Phase 3 (Build System Integration & Pre-Build Validation)**
 >
-> This repository contains a SHA-pinned pure AOSP 13 local manifest, pure-AOSP `novamp_tulip` product/board configuration drafts, kernel & vendor provenance documentation (1,141 entries, zero proprietary binaries), a safe blob extraction wrapper, deep SDM636 & camera hardware research, a draft read-only AIDL contract (`INovampDiagnostics`), architectural specs for the **6 scoped Novamp apps** (no Novamp Music), a host-testable Rust workspace (`novamp-core` incl. `camera` budget model, `novamp-diag`), and CI validation.
+> All source-level pre-build integration checks are aligned with pure AOSP `android-13.0.0_r75`: SHA-pinned local manifest, decoupled `novamp_tulip` makefiles, DTS-verified `TARGET_SCREEN_HEIGHT := 2280`, pre-build patches for eMMC `mmcblk0` and `TARGET_DEVICE=tulip`, corrected 1,141-entry blob provenance + `--verify-only` extraction wrapper, shared `rust/Android.bp` Soong namespace, camera scope excluding 4K (`720p30` fallback, `1080p30` baseline, gated `1080p60`/`1440p30`), draft read-only `INovampDiagnostics` AIDL contract, implementation contracts for the **6 scoped Novamp apps** (no Novamp Music), `check_aosp_tree.py`, and CI validation.
 >
 > **It does NOT yet contain a synced AOSP tree, extracted proprietary vendor blobs, a built/bootable ROM, or physical device test evidence.**
 
@@ -14,44 +14,44 @@
 - **Selective safe Rust:** Do not rewrite Android in Rust; keep `novamp-core` (`#![forbid(unsafe_code)]`, std-only, MSRV `1.64.0`) and future `INovampDiagnostics` read-only and minimal.
 - **No aggressive RAM killing:** Achieve smooth 4 GB RAM / low-battery operation by omission and lightweight apps — zero kernel VM hacks or process killers ([ADR-0007](docs/decisions/0007-4gb-ram-and-no-aggressive-ram-killer.md)).
 - **No unauthorized proprietary binaries:** Never commit Qualcomm, Xiaomi, or OEM blobs ([ADR-0006](docs/decisions/0006-proprietary-vendor-blobs-policy.md)).
-- **Hardware honesty:** Never claim unsupported camera modes or unexecuted builds work ([ADR-0008](docs/decisions/0008-camera-target-modes-and-validation-gate.md)).
+- **Honest camera scope:** `1080p30` required baseline, `1080p60` enhancement target (unproven), `1440p30` optional, `720p30` fallback; **4K explicitly excluded** ([ADR-0008](docs/decisions/0008-camera-target-modes-and-validation-gate.md)).
 
-## Verification boundaries (Phase 2)
+## Verification boundaries (Phase 3)
 
 | Check | Status |
 | --- | --- |
 | Pinned AOSP 13 local manifest (40-char SHAs verified `2026-12-16`) | Completed |
-| SDM636 subsystem, VINTF, SELinux & camera hardware research | Completed |
-| Pure-AOSP `novamp_tulip` config, kernel spec & blob wrapper | Drafted (unbuilt) |
+| Pure-AOSP `novamp_tulip` config, `2280` DTS proof, `mmcblk0`/`tulip` patches | Source-audited (unbuilt) |
+| Blob provenance & `extract-blobs.sh --verify-only` | Script-ready (no dump/phone) |
+| Pre-build tree validator (`build/scripts/check_aosp_tree.py`) | Self-test passing |
 | Rust fmt / Clippy / unit tests / MSRV `1.64.0` / CLI smoke tests | CI-enforced (`.github/workflows/ci.yml`) |
-| Full AOSP 13 sync & Soong compilation | **Not performed** (Phase 3; host & blobs required) |
+| Soong (`Android.bp`), `aidl`, Kati (`*.mk`), VINTF (`check-vintf-all`) | **Not run** (no AOSP host) |
 | Bootable ROM / physical device flashing & hardware test | **Not performed** |
 
 ## Repository layout
 
 ```text
 novamp-os/
-├── .github/workflows/   # Lightweight CI (repo/policy checks + Rust quality + MSRV 1.64)
-├── apps/                # 6 Novamp app specs: Browser, Files, Camera, Settings, Monitor, Notes
-├── build/               # Pinned AOSP 13 manifest, reproducible build guide & validator
-├── device/xiaomi/tulip/ # Pure-AOSP novamp_tulip product & BoardConfig drafts
-├── docs/                # Audit, SDM636/camera research, AIDL design, readiness & ADRs
-├── kernel/xiaomi/tulip/ # Pinned Linux 4.19.325 spec & kernel caveats (no kernel source)
-├── rust/                # Host-testable Rust workspace (novamp-core, novamp-diag) + Android.bp
+├── .github/workflows/   # Lightweight CI (policy/validator + Rust quality + MSRV 1.64)
+├── apps/                # 6 app contracts: Browser, Files, Camera, Settings, Monitor, Notes
+├── build/               # Pinned AOSP 13 manifest, build guide, validate_repo & check_aosp_tree
+├── device/xiaomi/tulip/ # Pure-AOSP novamp_tulip config & pre-build upstream patches
+├── docs/                # Research, AIDL design, build readiness & ADRs (0001–0008)
+├── kernel/xiaomi/tulip/ # Pinned Linux 4.19.325 spec & defconfig/DTS findings
+├── rust/                # Shared Android.bp namespace + novamp-core & novamp-diag
 ├── system/              # novamp_system.mk, draft AIDL contract, init/sepolicy/RRO plans
-└── vendor/xiaomi/tulip/ # 1,141-entry blob provenance & safe extract-blobs.sh wrapper
+└── vendor/xiaomi/tulip/ # Corrected 1,141-entry provenance & extract-blobs.sh wrapper
 ```
 
 ## Documentation index
 
-- [Repository audit](docs/repository-audit.md)
-- [Android 13 compatibility](docs/android-13-compatibility.md) & [build readiness assessment](docs/android-13-build-readiness.md)
+- [Build readiness assessment (incl. corrected Phase 2 counts)](docs/android-13-build-readiness.md)
 - [Reproducible build guide](build/env/novamp-build-guide.md)
-- [Redmi Note 6 Pro (`tulip`) overview](docs/device-compatibility-tulip.md) & [SDM636 deep dive](docs/sdm636-compatibility-deep-dive.md)
+- [SDM636 compatibility deep dive](docs/sdm636-compatibility-deep-dive.md) & [device overview](docs/device-compatibility-tulip.md)
 - [Camera hardware research](docs/camera-hardware-research.md)
 - [Rust Binder & AIDL design](docs/rust-binder-aidl-design.md)
 - [Architecture](docs/architecture.md) & [ADRs (0001–0008)](docs/decisions/README.md)
-- [Phase 2 roadmap & blockers](docs/phase-2-roadmap.md)
+- [Pre-build upstream patches](device/xiaomi/tulip/patches/README.md)
 
 ## License
 

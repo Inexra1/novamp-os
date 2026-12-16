@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Lightweight Phase 2 repository structure, manifest, blueprint, and policy checks.
+"""Lightweight Phase 3 repository structure, manifest, blueprint, and policy checks.
 
 IMPORTANT:
 This script validates documentation links, directory layout, Android 13 XML manifest
 consistency (full SHA pinning, duplicate paths, remotes, version policy), Android.bp
 structural balance and module names, AIDL syntax basics, makefile LineageOS guards,
-6-app scope constraints (explicitly excluding novamp-music), Rust metadata & unsafe
-guard, shell syntax, and proprietary binary blob guards.
+6-app scope constraints (explicitly excluding novamp-music), Phase 3 tulip display/
+namespace/camera/provenance consistency, Rust metadata & unsafe guard, shell syntax,
+check_aosp_tree.py self-tests, and proprietary binary blob guards.
 
 It does NOT compile AOSP, evaluate Soong blueprints, or prove that Android boots.
 """
@@ -44,6 +45,9 @@ REQUIRED_PATHS = [
     "device/xiaomi/tulip/novamp_tulip.mk",
     "device/xiaomi/tulip/device.mk",
     "device/xiaomi/tulip/BoardConfig.mk",
+    "device/xiaomi/tulip/patches/README.md",
+    "device/xiaomi/tulip/patches/0001-sdm660-common-emmc-mmcblk0.patch",
+    "device/xiaomi/tulip/patches/0002-tulip-target-device-filter.patch",
     "kernel/xiaomi/tulip/README.md",
     "kernel/xiaomi/tulip/kernel-spec.env",
     "vendor/xiaomi/tulip/README.md",
@@ -58,7 +62,9 @@ REQUIRED_PATHS = [
     "build/README.md",
     "build/env/novamp-build-guide.md",
     "build/manifests/novamp-aosp13-tulip.xml",
+    "build/scripts/check_aosp_tree.py",
     "rust/README.md",
+    "rust/Android.bp",
     "rust/Cargo.toml",
     "rust/novamp-core/Cargo.toml",
     "rust/novamp-core/Android.bp",
@@ -382,6 +388,50 @@ def check_rust_no_unsafe(errors: list[str]) -> None:
             errors.append(f"Unexpected 'unsafe' token without #![forbid(unsafe_code)] in {rel}")
 
 
+def check_phase3_consistency(errors: list[str]) -> None:
+    # 1. Verified kernel DTS display height (2280)
+    board_cfg = (REPO_ROOT / "device/xiaomi/tulip/BoardConfig.mk").read_text(encoding="utf-8")
+    if "TARGET_SCREEN_HEIGHT := 2280" not in board_cfg:
+        errors.append("BoardConfig.mk must declare DTS-verified TARGET_SCREEN_HEIGHT := 2280")
+    if "sdm660-common/configs/manifest.xml" in board_cfg:
+        errors.append("BoardConfig.mk references wrong path sdm660-common/configs/manifest.xml")
+
+    # 2. Shared Rust Soong namespace matches device.mk registration
+    rust_bp = (REPO_ROOT / "rust/Android.bp").read_text(encoding="utf-8")
+    device_mk = (REPO_ROOT / "device/xiaomi/tulip/device.mk").read_text(encoding="utf-8")
+    if "soong_namespace" not in rust_bp:
+        errors.append("rust/Android.bp missing shared soong_namespace {}")
+    if "vendor/novamp/rust" not in device_mk:
+        errors.append("device.mk missing vendor/novamp/rust in PRODUCT_SOONG_NAMESPACES")
+
+    # 3. Corrected mlipay path in provenance.md
+    prov = (REPO_ROOT / "vendor/xiaomi/tulip/provenance.md").read_text(encoding="utf-8")
+    if "vendor/bin/hw/mlipayd@1.1" in prov:
+        errors.append("provenance.md contains stale wrong path vendor/bin/hw/mlipayd@1.1")
+
+    # 4. 4K excluded from TULIP_VIDEO_MODES in camera.rs
+    cam_rs = (REPO_ROOT / "rust/novamp-core/src/camera.rs").read_text(encoding="utf-8")
+    m = re.search(r"pub const TULIP_VIDEO_MODES:.*?=\s*&\[(.*?)\];", cam_rs, re.DOTALL)
+    if not m:
+        errors.append("Could not locate TULIP_VIDEO_MODES in rust/novamp-core/src/camera.rs")
+    elif "2160" in m.group(1) or "3840" in m.group(1):
+        errors.append("4K (2160p/3840) must remain excluded from TULIP_VIDEO_MODES")
+
+    # 5. AIDL design doc matches unstable: true Rust crate name
+    aidl_doc = (REPO_ROOT / "docs/rust-binder-aidl-design.md").read_text(encoding="utf-8")
+    if "org_novamp_diagnostics-V1-rust" in aidl_doc:
+        errors.append("docs/rust-binder-aidl-design.md still cites versioned -V1-rust crate name")
+
+    # 6. Pre-build AOSP tree checker self-test
+    res = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "build/scripts/check_aosp_tree.py"), "--self-test"],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        errors.append(f"check_aosp_tree.py --self-test failed: {res.stderr.strip()}")
+
+
 def main() -> int:
     errors: list[str] = []
     check_required_paths(errors)
@@ -395,6 +445,7 @@ def main() -> int:
     check_shell_scripts(errors)
     check_rust_metadata(errors)
     check_rust_no_unsafe(errors)
+    check_phase3_consistency(errors)
 
     if errors:
         print("Repository validation FAILED:", file=sys.stderr)
@@ -404,7 +455,8 @@ def main() -> int:
 
     print(
         "Repository validation passed (structure, 6-app scope, docs links, pinned manifests, "
-        "blob guard, Android.bp, AIDL, pure-AOSP makefiles, shell syntax, Rust metadata)."
+        "blob guard, Android.bp, AIDL, pure-AOSP makefiles, shell syntax, Phase 3 consistency, "
+        "check_aosp_tree self-test, Rust metadata)."
     )
     print("Note: This check does NOT compile AOSP or prove device bootability.")
     return 0

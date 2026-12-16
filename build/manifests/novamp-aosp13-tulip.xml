@@ -232,5 +232,11 @@
 
        TheMuppets/proprietary_vendor_xiaomi_twolip @ ff07b5f9b9 (2023-02-24)
        TheMuppets/proprietary_vendor_xiaomi_sdm660-common @ 2c042d21c1 (2026-06-11)
+
+    5. PHASE 3 PRE-BUILD REMINDERS:
+       - sdm660-common/Android.mk & twolip/Android.mk require patch 0002 for TARGET_DEVICE=tulip.
+       - sdm660-common/rootdir/etc/init.qcom.power.rc requires patch 0001 for eMMC mmcblk0.
+       - sdm660-common/manifest.xml sits at repo root (not configs/) and lists
+         vendor.lineage.livedisplay, com.dsi.ant, and vendor.qti.hardware.fm.
   -->
 </manifest>

@@ -1,6 +1,6 @@
-name: Novamp OS CI (Phase 2)
+name: Novamp OS CI (Phase 3)
 
-# Lightweight CI for Phase 2 foundation, manifest, blueprint & Rust checks.
+# Lightweight CI for Phase 3 foundation, manifest, blueprint, policy & Rust checks.
 # NOTE: Passing checks do NOT compile AOSP, evaluate Soong Android.bp files,
 # or prove that Novamp OS builds or boots on a physical Redmi Note 6 Pro.
 
@@ -80,7 +80,7 @@ jobs:
           cargo run -p novamp-diag -- --device
           cargo run -p novamp-diag -- --device --format json | python3 -m json.tool > /dev/null
           cargo run -p novamp-diag -- --camera-profiles
-          cargo run -p novamp-diag -- --camera-profiles --format json | python3 -m json.tool > /dev/null
+          cargo run -p novamp-diag -- --camera-profiles --format json | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['four_k_policy']=='excluded'; assert all(m['label']!='2160p30' and '2160' not in m['label'] for m in d['modes']); print('camera JSON contract OK')"
           cargo run -p novamp-diag -- --format json | python3 -m json.tool > /dev/null
 
   rust-msrv:
