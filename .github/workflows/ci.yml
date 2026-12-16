@@ -206,8 +206,13 @@ jobs:
           # Real Phase 5 compile fix: camera_v2-legacy/**/Makefile omits $(srctree)/ and -legacy
           # suffix, breaking out-of-tree O= builds on tulip (CONFIG_MSMB_CAMERA_LEGACY=y).
           find /tmp/ksrc/drivers/media/platform/msm/camera_v2-legacy \
-            -name Makefile -exec sed -i \
-            's|-Idrivers/media/platform/msm/camera_v2\(/\| \|$\)|-I$(srctree)/drivers/media/platform/msm/camera_v2-legacy\1|g' {} +
+            -name Makefile -exec sed -i -E \
+            's#-Idrivers/media/platform/msm/camera_v2(/|[[:space:]]|$)#-I$(srctree)/drivers/media/platform/msm/camera_v2-legacy\1#g' {} +
+          if grep -rnE -- '-Idrivers/media/platform/msm/camera_v2(/|[[:space:]]|$)' /tmp/ksrc/drivers/media/platform/msm/camera_v2-legacy; then
+            echo "::error title=camera_v2-legacy sed check failed::Unpatched include paths remain"
+            exit 1
+          fi
+          cat /tmp/ksrc/drivers/media/platform/msm/camera_v2-legacy/camera/Makefile
           if ! make -C /tmp/ksrc O="$KOUT" ARCH=arm64 CC=clang LLVM=1 \
               vendor/sdm660-perf_defconfig vendor/xiaomi/sdm660.config vendor/xiaomi/tulip.config \
               > /tmp/kcfg.log 2>&1; then

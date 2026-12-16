@@ -143,8 +143,8 @@ else
     echo "[dry-run] make -C $AOSP_DIR/kernel/xiaomi/sdm660 O=$KERNEL_OUT ARCH=arm64 CC=clang LLVM=1 -j$JOBS Image.gz-dtb modules"
   else
     find "$AOSP_DIR/kernel/xiaomi/sdm660/drivers/media/platform/msm/camera_v2-legacy" \
-      -name Makefile -exec sed -i \
-      's|-Idrivers/media/platform/msm/camera_v2\(/\| \|$\)|-I$(srctree)/drivers/media/platform/msm/camera_v2-legacy\1|g' {} +
+      -name Makefile -exec sed -i -E \
+      's#-Idrivers/media/platform/msm/camera_v2(/|[[:space:]]|$)#-I$(srctree)/drivers/media/platform/msm/camera_v2-legacy\1#g' {} +
     CLANG_DIR="$(find "$AOSP_DIR/prebuilts/clang/host/linux-x86" -maxdepth 1 -type d -name 'clang-r*' | sort | tail -n 1)"
     export PATH="$CLANG_DIR/bin:$PATH"
     make -C "$AOSP_DIR/kernel/xiaomi/sdm660" O="$KERNEL_OUT" ARCH=arm64 CC=clang LLVM=1 \
