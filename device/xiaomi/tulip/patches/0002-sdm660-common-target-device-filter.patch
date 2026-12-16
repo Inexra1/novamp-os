@@ -1,0 +1,21 @@
+From: Novamp OS Phase 5 Pre-Build Audit
+Subject: [PATCH] sdm660-common: accept TARGET_DEVICE=tulip in Android.mk
+
+Pure-AOSP novamp_tulip defines PRODUCT_DEVICE := tulip (Xiaomi OEM codename).
+Upstream sdm660-common/Android.mk guards only "twolip", which silently skips
+RFS, WCNSS, EGL, and IMS symlinks, mount points, and libinit_sdm660.
+
+Split from the earlier concatenated Phase 3 patch so `git apply` works cleanly.
+Apply inside device/xiaomi/sdm660-common (f90dd88e6ed00c18bad5dd75454f6756685cc318).
+
+--- a/Android.mk
++++ b/Android.mk
+@@ -6,7 +6,7 @@
+ 
+ LOCAL_PATH := $(call my-dir)
+ 
+-ifneq ($(filter jasmine_sprout jason lavender platina twolip wayne whyred,$(TARGET_DEVICE)),)
++ifneq ($(filter jasmine_sprout jason lavender platina tulip twolip wayne whyred,$(TARGET_DEVICE)),)
+ 
+ include $(CLEAR_VARS)
+ 

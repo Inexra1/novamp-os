@@ -1,39 +1,29 @@
-# Pre-Build Upstream Patches (Phase 3 — Unapplied Until AOSP Sync)
+# Pre-Build Upstream Patch Queue (`device/xiaomi/tulip/patches/`)
 
-Because Novamp OS does **not** fork entire LineageOS device/common trees into this repository, the minimal patches below fix **source-proven build and hardware bugs** discovered when auditing the pinned `lineage-20` upstream commits (`2026-12-16`).
+Apply these **minimal, `git apply`-verified patches** to the pinned upstream checkouts inside your AOSP 13 tree before running `lunch novamp_tulip-userdebug`. Patches are intentionally kept out-of-tree so upstream Git revisions stay exact in `build/manifests/novamp-aosp13-tulip.xml`.
 
-Apply them inside a synced pure AOSP 13 workspace **before** running `m`. Run `python3 build/scripts/check_aosp_tree.py --aosp-root <tree>` afterwards to confirm.
+## Patch inventory (verified via `git apply --check` against pinned upstream files)
 
-## Patches in this directory
-
-| Patch | Target repo (pinned SHA) | Bug fixed |
+| Patch | Target repo (pinned SHA) | Why required |
 | --- | --- | --- |
-| [0001-sdm660-common-emmc-mmcblk0.patch](0001-sdm660-common-emmc-mmcblk0.patch) | `device/xiaomi/sdm660-common` @ `f90dd88e` | `init.qcom.power.rc` writes 7 block-layer tunables to `/sys/block/sda/` (UFS path), whereas `tulip` uses eMMC (`mmcblk0`, SDHCI `c084000.sdhci`). Rewrites path to `mmcblk0` only — does **not** invent scheduler/zRAM parameters. |
-| [0002-tulip-target-device-filter.patch](0002-tulip-target-device-filter.patch) | `device/xiaomi/sdm660-common` @ `f90dd88e` & `device/xiaomi/twolip` @ `5b0a7602` | Both `Android.mk` files filter on `twolip` and silently skip `TARGET_DEVICE := tulip` (omitting `libinit_sdm660`, `libcamera_sdm660_shim`, WCNSS/RFS/EGL symlinks, mount points, `NoCutoutOverlay`, `TulipWifiOverlay`, `init.device.rc`, and `fstab.qcom`!). |
+| [0001-sdm660-common-emmc-mmcblk0.patch](0001-sdm660-common-emmc-mmcblk0.patch) | `device/xiaomi/sdm660-common` (`f90dd88e`) | `tulip` uses eMMC (`c084000.sdhci`), not UFS `sda`. Rewrites 7 `/sys/block/sda/...` lines in `rootdir/etc/init.qcom.power.rc` to `mmcblk0`. |
+| [0002-sdm660-common-target-device-filter.patch](0002-sdm660-common-target-device-filter.patch) | `device/xiaomi/sdm660-common` (`f90dd88e`) | Adds `tulip` to the `TARGET_DEVICE` filter in `Android.mk:9` so symlinks & `libinit_sdm660` build. |
+| [0003-twolip-target-device-filter.patch](0003-twolip-target-device-filter.patch) | `device/xiaomi/twolip` (`5b0a7602`) | Accepts `tulip` alongside `twolip` in `twolip/Android.mk:19` so `libcamera_sdm660_shim`, overlays, `init.device.rc`, and `fstab.qcom` build. |
 
-## Phase 4 status of pure-AOSP decoupling
+> **Phase 5 fix:** The earlier concatenated `0002-tulip-target-device-filter.patch` failed `git apply` on the second `Android.mk` section and has been split into `0002` + `0003`.
 
-- **`device/xiaomi/tulip/sdm660_pure_aosp.mk` is NOW generated and wired into `device.mk`**, derived verbatim from `sdm660-common/sdm660.mk @ f90dd88e` with `ANT+`, `XiaomiDoze`, `FM2`, `IFAAService`, `LiveDisplay`, `overlay-lineage`, and `Trust` removed.
-- **`device/xiaomi/tulip/vintf/manifest_pure_aosp.xml` is NOW generated and wired into `BoardConfig.mk`**, removing `com.dsi.ant`, `vendor.lineage.livedisplay`, and `vendor.qti.hardware.fm` (56 HAL entries retained).
-- **`vendor.xiaomi.hardware.mlipay@1.1` & `android.hardware.keymaster@4.0.vendor`** remain retained pending Phase 5 `readelf -d` / `m check-vintf-all` audit against real extracted vendor blobs (do not strip blindly).
+## Apply commands
 
-## Manual checks remaining post-sync
+```bash
+git -C device/xiaomi/sdm660-common apply "$NOVAMP_DIR/device/xiaomi/tulip/patches/0001-sdm660-common-emmc-mmcblk0.patch"
+git -C device/xiaomi/sdm660-common apply "$NOVAMP_DIR/device/xiaomi/tulip/patches/0002-sdm660-common-target-device-filter.patch"
+git -C device/xiaomi/twolip        apply "$NOVAMP_DIR/device/xiaomi/tulip/patches/0003-twolip-target-device-filter.patch"
+```
 
-Because `device/xiaomi/tulip/device.mk` deliberately omits `twolip/device.mk` and `sdm660.mk`, generate or maintain `device/xiaomi/tulip/sdm660_pure_aosp.mk` from `device/xiaomi/sdm660-common/sdm660.mk` with these **LineageOS / optional items removed**:
+## Phase 5 upstream findings (no extra patches committed yet)
 
-1. **Remove LineageOS-only packages & overlays:**
-   - `XiaomiDoze`
-   - `IFAAService`
-   - `vendor.lineage.livedisplay@2.0-service-sdm` and `vendor.lineage.livedisplay@2.0-service-sysfs`
-   - `vendor.lineage.trust@1.0-service`
-   - `overlay-lineage` (from both `sdm660-common` and `twolip`)
-   - `vendor.lineage.livedisplay` block inside `device/xiaomi/sdm660-common/manifest.xml`
-2. **Disable optional subsystems omitted from default Novamp OS manifest:**
-   - ANT+: `AntHalService-Soong`, `com.dsi.ant@1.0.vendor`, and `com.dsi.ant` in `sdm660-common/manifest.xml`
-   - FM radio: `BOARD_HAVE_QCOM_FM` (`FM2`, `libqcomfm_jni`, `qcom.fmradio*`, `vendor.qti.hardware.fm` in `sdm660-common/manifest.xml`)
-3. **Audit Xiaomi payment daemon (`mlipay`):**
-   - `vendor.xiaomi.hardware.mlipay@1.1.vendor`, `vendor.xiaomi.hardware.mlipay` in `sdm660-common/manifest.xml`, and `hal_client_domain(system_app, hal_mlipay)` in `sepolicy/private/system_app.te` — verify whether any extracted blob depends on it; omit if unneeded for pure AOSP.
-4. **Do NOT alter `fstab.qcom` for `zram` yet:**
-   - Kernel `sdm660-perf_defconfig` enables `CONFIG_ZRAM=y` and `CONFIG_ZRAM_DEDUP=y`, while `twolip/rootdir/etc/fstab.qcom` omits a `zram` entry. Defer deciding `zramsize` until Phase 4 hardware telemetry measures real 4 GB RAM pressure (ADR-0007).
-5. **Re-verify `init.qcom.power.rc` scheduler on physical hardware:**
-   - Check `cat /sys/block/mmcblk0/queue/scheduler` on booted `tulip` to confirm `cfq` vs `bfq` (`CONFIG_IOSCHED_BFQ=y` and `CONFIG_CFQ_GROUP_IOSCHED=y` are both present in `sdm660-perf_defconfig`).
+- **`BoardConfigCommon.mk:161`** hard-includes `vendor/xiaomi/sdm660-common/BoardConfigVendor.mk` (NOT `-include`). Extract vendor blobs before invoking Kati / `lunch`.
+- **`hardware/qcom-caf/common/os_pickup_aosp.mk`** includes `hardware/qcom/keymaster/Android.mk` when `BOARD_USES_QCOM_HARDWARE=true`.
+- **`sdm660-perf_defconfig`** sets `CONFIG_LTO_CLANG=y` and **`sdm660.config`** sets `CONFIG_QCA_CLD_WLAN=m` (loadable Wi-Fi module; must be packaged into `/vendor/lib/modules/`). Pure AOSP has no `vendor/lineage/build/tasks/kernel.mk`, so compile `Image.gz-dtb` with `clang` first and pass `TARGET_PREBUILT_KERNEL`.
+- **`device/xiaomi/tulip/sdm660_pure_aosp.mk`** and **`vintf/manifest_pure_aosp.xml`** already remove `ANT+`, `XiaomiDoze`, `FM2`, `IFAAService`, `LiveDisplay`, `overlay-lineage`, and `Trust`.
+- **`vendor.xiaomi.hardware.mlipay@1.1`** and **`android.hardware.keymaster@4.0.vendor`** remain retained pending `readelf -d` + `m check-vintf-all` audit against real extracted vendor blobs (see `docs/android-13-build-readiness.md`).

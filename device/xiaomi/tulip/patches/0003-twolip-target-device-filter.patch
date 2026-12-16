@@ -1,0 +1,21 @@
+From: Novamp OS Phase 5 Pre-Build Audit
+Subject: [PATCH] twolip: accept TARGET_DEVICE=tulip in Android.mk
+
+Pure-AOSP novamp_tulip defines PRODUCT_DEVICE := tulip (Xiaomi OEM codename).
+Upstream twolip/Android.mk checks `ifeq ($(TARGET_DEVICE),twolip)` only, which
+skips libcamera_sdm660_shim, overlays, init.device.rc, and fstab.qcom.
+
+Split from the earlier concatenated Phase 3 patch so `git apply` works cleanly.
+Apply inside device/xiaomi/twolip (5b0a7602e01d513db4a6166bded30cfec93b0567).
+
+--- a/Android.mk
++++ b/Android.mk
+@@ -16,7 +16,7 @@
+ 
+ LOCAL_PATH := $(call my-dir)
+ 
+-ifeq ($(TARGET_DEVICE),twolip)
++ifneq ($(filter tulip twolip,$(TARGET_DEVICE)),)
+   subdir_makefiles=$(call first-makefiles-under,$(LOCAL_PATH))
+   $(foreach mk,$(subdir_makefiles),$(info including $(mk) ...)$(eval include $(mk)))
+ endif

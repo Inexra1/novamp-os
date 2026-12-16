@@ -54,8 +54,14 @@ TARGET_SCREEN_HEIGHT := 2280
 TARGET_SCREEN_DENSITY := 440
 
 # Kernel (Linux 4.19.325, ADR-0003; see kernel/xiaomi/tulip/kernel-spec.env)
+# Phase 5 audit: sdm660-perf_defconfig sets CONFIG_LTO_CLANG=y and sdm660.config sets
+# CONFIG_QCA_CLD_WLAN=m (module) + CONFIG_BUILD_ARM64_APPENDED_DTB_IMAGE=y.
+# AOSP android-13.0.0_r75 ships prebuilts/clang/host/linux-x86 (NO gcc-4.9!), and pure AOSP
+# does NOT ship LineageOS's vendor/lineage/build/tasks/kernel.mk — build Image.gz-dtb first
+# (via build/scripts/novamp_build_rom.sh) and pass TARGET_PREBUILT_KERNEL at build time.
 TARGET_KERNEL_SOURCE := kernel/xiaomi/sdm660
 TARGET_KERNEL_VERSION := 4.19
+TARGET_KERNEL_CLANG_COMPILE := true
 TARGET_KERNEL_CONFIG := \
     vendor/sdm660-perf_defconfig \
     vendor/xiaomi/sdm660.config \
@@ -125,12 +131,13 @@ DEVICE_MANIFEST_FILE := \
     device/xiaomi/twolip/configs/manifest.xml
 DEVICE_MATRIX_FILE := device/xiaomi/sdm660-common/compatibility_matrix.xml
 
-# SELinux (legacy Qualcomm baseline; keep enforcing on user/release builds)
+# SELinux (legacy Qualcomm baseline + Novamp read-only diagnostics policy; keep enforcing).
 # Note: sdm660-common/sepolicy/private/system_app.te grants hal_client_domain(system_app, hal_mlipay).
-# Review during Phase 4 before shipping.
+# SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS wires Novamp's coredomain novamp_diagd policy & file_contexts.
 BOARD_VENDOR_SEPOLICY_DIRS += device/xiaomi/sdm660-common/sepolicy/vendor
 PRODUCT_PRIVATE_SEPOLICY_DIRS += device/xiaomi/sdm660-common/sepolicy/private
 PRODUCT_PUBLIC_SEPOLICY_DIRS += device/xiaomi/sdm660-common/sepolicy/public
+SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += vendor/novamp/system/sepolicy/private
 
 # Wi-Fi (qca_cld3)
 BOARD_WLAN_DEVICE := qcwcn
