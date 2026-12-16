@@ -1,0 +1,44 @@
+From: Novamp OS Phase 3 Pre-Build Audit
+Subject: [PATCH] sdm660-common: target eMMC mmcblk0 instead of UFS sda on tulip
+
+Redmi Note 6 Pro (tulip) uses eMMC storage (SDHCI c084000.sdhci), not UFS.
+Upstream sdm660-common/rootdir/etc/init.qcom.power.rc writes 7 tunables to
+/sys/block/sda/..., which does not exist on tulip. Rewrite the block path to
+mmcblk0 without inventing unsupported scheduler, nr_requests, or zRAM values.
+Verify active queue nodes and scheduler (`cfq` vs `bfq`) on real hardware.
+
+Apply inside device/xiaomi/sdm660-common (pinned at f90dd88e6ed00c18bad5dd75454f6756685cc318).
+
+--- a/rootdir/etc/init.qcom.power.rc
++++ b/rootdir/etc/init.qcom.power.rc
+@@ -36,12 +36,12 @@
+     trigger enable-low-power
+ 
+     # Runtime fs tuning
+-    write /sys/block/sda/queue/nr_requests 128
+-    write /sys/block/sda/queue/iostats 1
++    write /sys/block/mmcblk0/queue/nr_requests 128
++    write /sys/block/mmcblk0/queue/iostats 1
+ 
+     # Block layer tuning: discard chunk size up to 128MB
+     # Otherwise, contiguous discards can be merged
+-    write /sys/block/sda/queue/discard_max_bytes 134217728
++    write /sys/block/mmcblk0/queue/discard_max_bytes 134217728
+ 
+     # Back to default VM settings
+     write /proc/sys/vm/dirty_expire_centisecs 3000
+@@ -76,10 +76,10 @@
+     write /dev/cpuset/restricted/cpus 2-5
+ 
+     # Boot time fs tuning
+-    write /sys/block/sda/queue/iostats 0
+-    write /sys/block/sda/queue/scheduler cfq
+-    write /sys/block/sda/queue/iosched/slice_idle 0
+-    write /sys/block/sda/queue/nr_requests 256
++    write /sys/block/mmcblk0/queue/iostats 0
++    write /sys/block/mmcblk0/queue/scheduler cfq
++    write /sys/block/mmcblk0/queue/iosched/slice_idle 0
++    write /sys/block/mmcblk0/queue/nr_requests 256
+ 
+     # Disable powersaving
+     write /sys/module/lpm_levels/parameters/sleep_disabled 1
