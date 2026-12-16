@@ -142,7 +142,7 @@ else
   KERNEL_MOD_STAGE="$KERNEL_OUT/modules_staged"
   KERNEL_IMG="$KERNEL_OUT/arch/arm64/boot/Image.gz-dtb"
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo "[dry-run] apply kernel/xiaomi/tulip/patches/0002-camera-v2-legacy-msm-isp40-indentation.patch"
+    echo "[dry-run] apply kernel/xiaomi/tulip/patches/0001-camera-v2-legacy-vm-fault-t.patch + 0002-camera-v2-legacy-msm-isp40-indentation.patch"
     echo "[dry-run] fix camera_v2-legacy/**/Makefile -Idrivers/... -> -I\$(srctree)/drivers/.../camera_v2-legacy"
     echo "[dry-run] prefer prebuilts/clang/host/linux-x86/clang-r450784d (14.0.6)"
     echo "[dry-run] make -C $AOSP_DIR/kernel/xiaomi/sdm660 O=$KERNEL_OUT ARCH=arm64 CC=clang LLVM=1 vendor/sdm660-perf_defconfig vendor/xiaomi/sdm660.config vendor/xiaomi/tulip.config"
@@ -151,6 +151,8 @@ else
     echo "[dry-run] make -C $AOSP_DIR/kernel/xiaomi/sdm660 O=$KERNEL_OUT ARCH=arm64 CC=clang LLVM=1 INSTALL_MOD_PATH=$KERNEL_MOD_STAGE INSTALL_MOD_STRIP=1 modules_install"
     echo "[dry-run] stage wlan.ko (and any built .ko) for BOARD_VENDOR_KERNEL_MODULES -> /vendor/lib/modules/"
   else
+    git -C "$AOSP_DIR/kernel/xiaomi/sdm660" apply --check "$NOVAMP_DIR/kernel/xiaomi/tulip/patches/0001-camera-v2-legacy-vm-fault-t.patch"
+    git -C "$AOSP_DIR/kernel/xiaomi/sdm660" apply "$NOVAMP_DIR/kernel/xiaomi/tulip/patches/0001-camera-v2-legacy-vm-fault-t.patch"
     git -C "$AOSP_DIR/kernel/xiaomi/sdm660" apply --check "$NOVAMP_DIR/kernel/xiaomi/tulip/patches/0002-camera-v2-legacy-msm-isp40-indentation.patch"
     git -C "$AOSP_DIR/kernel/xiaomi/sdm660" apply "$NOVAMP_DIR/kernel/xiaomi/tulip/patches/0002-camera-v2-legacy-msm-isp40-indentation.patch"
     find "$AOSP_DIR/kernel/xiaomi/sdm660/drivers/media/platform/msm/camera_v2-legacy" \

@@ -231,11 +231,12 @@ jobs:
           git -C /tmp/ksrc fetch --depth=1 origin 365e6cbdef02a80f31b5b0f9629b07a3701e98dc
           git -C /tmp/ksrc checkout -q FETCH_HEAD
           python3 build/scripts/verify_kernel_config.py --kernel-dir /tmp/ksrc
-          # Apply minimal upstream-parity indentation fix for CONFIG_CC_WERROR=y (strict, no -Wno-error)
+          # Apply Approach B minimal vm_fault_t fix (required even on AOSP 13 clang-r450784d
+          # because sdm660-perf_defconfig:741 enables CONFIG_CC_WERROR=y) and upstream-parity
+          # msm_isp40.c indentation fix so the ENTIRE build stays strict (no -Wno-error).
+          git -C /tmp/ksrc apply "$GITHUB_WORKSPACE/kernel/xiaomi/tulip/patches/0001-camera-v2-legacy-vm-fault-t.patch"
           git -C /tmp/ksrc apply "$GITHUB_WORKSPACE/kernel/xiaomi/tulip/patches/0002-camera-v2-legacy-msm-isp40-indentation.patch"
-          # Verify standby Approach B patch applies cleanly WITHOUT applying it under Approach A
-          git -C /tmp/ksrc apply --check "$GITHUB_WORKSPACE/kernel/xiaomi/tulip/patches/0001-camera-v2-legacy-vm-fault-t.patch"
-          echo "::notice title=Approach B patch dry-run OK::0001-camera-v2-legacy-vm-fault-t.patch applies cleanly (NOT applied under Approach A)"
+          echo "::notice title=Kernel patches applied OK::0001 (vm_fault_t) + 0002 (msm_isp40 indentation) applied cleanly; CONFIG_CC_WERROR=y remains strict"
 
       - name: Configure and compile strict ARM64 Image.gz-dtb + modules (no -Wno-error)
         run: |
