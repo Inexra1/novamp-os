@@ -11,8 +11,9 @@ Zero-dependency, `#![forbid(unsafe_code)]`, `std`-only Rust workspace targeting 
 
 ## Android 13 Soong & Binder/AIDL status
 
-- Both crates place outputs in `system_ext` (`system_ext_specific: true`), keeping strict Treble isolation.
-- `Android.bp` files have **not yet been compiled with `soong_ui`** (requires a synced AOSP 13 build host in Phase 3).
+- Both crates share the single `soong_namespace {}` declared in `rust/Android.bp` (`vendor/novamp/rust`), keeping `novamp-diag` -> `libnovamp_core` linking valid under Soong without cross-namespace imports.
+- Outputs target `system_ext` (`system_ext_specific: true`), preserving Treble isolation.
+- `Android.bp` files have **not yet been compiled with `soong_ui`** (requires a synced AOSP 13 build host in Phase 4).
 - Future IPC uses standard AOSP AIDL + `libbinder_rs` — see [docs/rust-binder-aidl-design.md](../docs/rust-binder-aidl-design.md) and [system/aidl/](../system/aidl/README.md).
 
 ## Safety invariants (ADR-0005 / ADR-0007)

@@ -12,7 +12,9 @@ use std::env;
 use std::path::PathBuf;
 use std::process;
 
-use novamp_core::camera::{evaluate_video_mode, VideoCodec, TULIP_SENSORS, TULIP_VIDEO_MODES};
+use novamp_core::camera::{
+    evaluate_video_mode, is_planned_novamp_mode, VideoCodec, TULIP_SENSORS, TULIP_VIDEO_MODES,
+};
 use novamp_core::device::{DeviceProfile, REDMI_NOTE_6_PRO};
 use novamp_core::diagnostics::{read_loadavg, read_meminfo, LoadAverage, MemInfo};
 use novamp_core::policy::{MemoryAssessment, MemoryPolicy};
@@ -47,7 +49,7 @@ impl Default for CliOptions {
 fn print_usage() {
     println!(
         "\
-novamp-diag — read-only diagnostics CLI for Novamp OS (Phase 2)
+novamp-diag — read-only diagnostics CLI for Novamp OS (Phase 3)
 
 USAGE:
     novamp-diag [OPTIONS]
@@ -239,7 +241,7 @@ fn format_report_json(
 }
 
 fn format_camera_text() -> String {
-    let mut out = String::from("camera_verification=untested_on_device\n");
+    let mut out = String::from("camera_verification=untested_on_device\n4k_policy=excluded\n");
     for sensor in TULIP_SENSORS {
         let actuator = sensor.actuator.unwrap_or("none");
         out.push_str(&format!(
@@ -255,10 +257,11 @@ fn format_camera_text() -> String {
                 None => "none".to_string(),
             };
             out.push_str(&format!(
-                "mode={} codec={} priority={} in_profiles={} ceiling_pct={} measured_fps={} status={}\n",
+                "mode={} codec={} priority={} planned={} in_profiles={} ceiling_pct={} measured_fps={} status={}\n",
                 mode.label,
                 codec.as_str(),
                 mode.priority.as_str(),
+                is_planned_novamp_mode(mode),
                 mode.in_media_profiles,
                 res.ceiling_percent,
                 measured,
@@ -295,10 +298,11 @@ fn format_camera_json() -> String {
                 None => "null".to_string(),
             };
             modes.push(format!(
-                "    {{\"label\": \"{}\", \"codec\": \"{}\", \"priority\": \"{}\", \"in_media_profiles\": {}, \"macroblocks_per_sec\": {}, \"ceiling_percent\": {}, \"measured_max_fps\": {}, \"status\": \"{}\"}}",
+                "    {{\"label\": \"{}\", \"codec\": \"{}\", \"priority\": \"{}\", \"planned\": {}, \"in_media_profiles\": {}, \"macroblocks_per_sec\": {}, \"ceiling_percent\": {}, \"measured_max_fps\": {}, \"status\": \"{}\"}}",
                 json_escape(mode.label),
                 codec.as_str(),
                 mode.priority.as_str(),
+                is_planned_novamp_mode(mode),
                 mode.in_media_profiles,
                 res.macroblocks_per_sec,
                 res.ceiling_percent,
@@ -308,7 +312,7 @@ fn format_camera_json() -> String {
         }
     }
     format!(
-        "{{\n  \"verification\": \"untested_on_device\",\n  \"sensors\": [\n{}\n  ],\n  \"modes\": [\n{}\n  ]\n}}",
+        "{{\n  \"verification\": \"untested_on_device\",\n  \"four_k_policy\": \"excluded\",\n  \"sensors\": [\n{}\n  ],\n  \"modes\": [\n{}\n  ]\n}}",
         sensors.join(",\n"),
         modes.join(",\n")
     )
@@ -409,11 +413,16 @@ mod tests {
         assert!(opts.camera_profiles);
         let text = format_camera_text();
         assert!(text.contains("camera_verification=untested_on_device"));
+        assert!(text.contains("4k_policy=excluded"));
         assert!(text.contains("sensor=S5K2L7 mp=12 actuator=AK7374"));
+        assert!(text.contains("mode=720p30 codec=avc priority=fallback"));
         assert!(text.contains("mode=1080p60 codec=avc"));
+        assert!(!text.contains("mode=2160p"));
         let json = format_camera_json();
         assert!(json.contains("\"verification\": \"untested_on_device\""));
+        assert!(json.contains("\"four_k_policy\": \"excluded\""));
         assert!(json.contains("\"label\": \"1080p30\""));
-        assert!(json.contains("\"status\": \"exceeds_hardware_limit\""));
+        assert!(json.contains("\"label\": \"1440p30\""));
+        assert!(!json.contains("2160p"));
     }
 }

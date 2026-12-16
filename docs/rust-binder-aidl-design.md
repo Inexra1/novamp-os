@@ -29,7 +29,7 @@ Draft interface lives in [system/aidl/README.md](../system/aidl/README.md) and [
 
 - **`stability:`** omit `"vintf"` (platform/`system_ext` interface only; avoids unnecessary vendor ABI freeze!).
 - **`java`:** enabled (`platform_apis: true`, or standard SDK if exposed only to signed privileged system apps — confirm in Phase 3).
-- **`rust`:** enabled (`libbinder_rs` + generated `org_novamp_diagnostics-V1-rust` crate).
+- **`rust`:** enabled (`libbinder_rs` + generated `org.novamp.diagnostics-rust` crate because `system/aidl/Android.bp` sets `unstable: true`; switch to `-V1-rust` only after freezing a versioned interface in Phase 4).
 - **`cpp` / `ndk`:** disabled until a concrete native C++ consumer exists.
 
 ## 4. Lifecycle & SELinux security model (Phase 3)

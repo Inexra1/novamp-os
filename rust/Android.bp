@@ -1,0 +1,14 @@
+// Copyright 2026 Novamp OS Contributors
+// SPDX-License-Identifier: Apache-2.0
+//
+// Shared Soong namespace for the Novamp OS Rust workspace (`vendor/novamp/rust`).
+// Placing a single namespace here allows `novamp-diag` to depend on `libnovamp_core`
+// directly via `rustlibs: ["libnovamp_core"]` without cross-namespace import issues.
+//
+// STATUS: Phase 3 DRAFT — NOT YET EVALUATED BY `soong_ui` INSIDE A SYNCED AOSP 13 TREE.
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+soong_namespace {}
