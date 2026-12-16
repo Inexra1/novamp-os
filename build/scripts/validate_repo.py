@@ -403,7 +403,7 @@ def main() -> int:
         return 1
 
     print(
-         "Repository validation passed (structure, 5-app scope, docs links, pinned manifests, "
+        "Repository validation passed (structure, 5-app scope, docs links, pinned manifests, "
         "blob guard, Android.bp, AIDL, pure-AOSP makefiles, shell syntax, Rust metadata)."
     )
     print("Note: This check does NOT compile AOSP or prove device bootability.")
