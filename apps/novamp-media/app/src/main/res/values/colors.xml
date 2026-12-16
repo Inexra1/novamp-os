@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="novamp_bg">#FF0B0D10</color>
+    <color name="novamp_surface">#FF14181E</color>
+    <color name="novamp_surface_elevated">#FF1D232C</color>
+    <color name="novamp_divider">#FF262E3A</color>
+    <color name="novamp_text_primary">#FFE6EBF2</color>
+    <color name="novamp_text_secondary">#FF8E9AA8</color>
+    <color name="novamp_accent">#FF4F9CF9</color>
+    <color name="novamp_accent_dark">#FF2F6BB5</color>
+    <color name="novamp_error_bg">#FF3A1A1E</color>
+    <color name="novamp_error_text">#FFFFB4AB</color>
+    <color name="novamp_scrim">#AA000000</color>
+</resources>

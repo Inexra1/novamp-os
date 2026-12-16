@@ -1,0 +1,38 @@
+// Copyright (C) 2026 Novamp OS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+// Phase 4 Soong-only blueprint draft for Novamp Media Player (org.novamp.media).
+// STATUS: DRAFT — NOT YET COMPILED BY `soong_ui`.
+// Requires AndroidX Media3 1.1.1 prebuilts (or source import) inside the AOSP 13 tree;
+// Gradle CI (`apps/novamp-media/build.gradle.kts`) builds and unit-tests against Maven Central
+// + Google Maven independently of AOSP.
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_app {
+    name: "NovampMedia",
+    srcs: ["app/src/main/java/**/*.kt"],
+    resource_dirs: ["app/src/main/res"],
+    manifest: "app/src/main/AndroidManifest.xml",
+    sdk_version: "33",
+    min_sdk_version: "33",
+    target_sdk_version: "33",
+    product_specific: true,
+    static_libs: [
+        "androidx.appcompat_appcompat",
+        "androidx.constraintlayout_constraintlayout",
+        "androidx.core_core-ktx",
+        "androidx.recyclerview_recyclerview",
+        "com.google.android.material_material",
+        // Prebuilt modules required in AOSP 13 tree (Media3 1.1.1, Apache-2.0):
+        // "androidx.media3_media3-common",
+        // "androidx.media3_media3-exoplayer",
+        // "androidx.media3_media3-session",
+        // "androidx.media3_media3-ui",
+    ],
+    optimize: {
+        enabled: false,
+    },
+}

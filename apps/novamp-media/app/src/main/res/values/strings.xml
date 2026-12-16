@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Novamp Media</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_music">Music</string>
+    <string name="tab_videos">Videos</string>
+    <string name="tab_playlists">Playlists</string>
+    <string name="tab_queue">Queue</string>
+
+    <string name="action_refresh">Refresh</string>
+    <string name="action_open_file">Open file</string>
+    <string name="action_new_playlist">New playlist</string>
+    <string name="action_now_playing">Now Playing</string>
+    <string name="action_grant_permission">Grant media access</string>
+    <string name="action_play">Play</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_previous">Previous</string>
+    <string name="action_next">Next</string>
+    <string name="action_speed_format">%1$sx</string>
+    <string name="action_brightness_down">Decrease brightness</string>
+    <string name="action_brightness_up">Increase brightness</string>
+    <string name="action_volume_down">Decrease volume</string>
+    <string name="action_volume_up">Increase volume</string>
+    <string name="action_back">Back</string>
+
+    <string name="empty_permission">Allow media access to scan local audio and video on demand, or tap Open file.</string>
+    <string name="empty_library">No local media found yet. Tap Refresh or open a file via SAF.</string>
+    <string name="empty_recent">No recently played items yet.</string>
+    <string name="empty_playlists">No playlists created yet. Tap New playlist to create one.</string>
+    <string name="empty_queue">Queue is empty. Play a track to populate the queue.</string>
+    <string name="section_recent">Recently played</string>
+    <string name="section_playlists">Playlists</string>
+    <string name="unknown_artist">Unknown artist</string>
+    <string name="unknown_album">Unknown album</string>
+    <string name="playlist_item_count">%1$d items</string>
+    <string name="dialog_playlist_name_hint">Playlist name</string>
+    <string name="dialog_create">Create</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="dialog_delete">Delete</string>
+    <string name="dialog_add_to_playlist">Add to playlist</string>
+    <string name="dialog_play_now">Play now</string>
+    <string name="error_no_playlists">Create a playlist first.</string>
+    <string name="error_playback">Playback failed: %1$s</string>
+    <string name="error_video_codec">Cannot decode this stream (%1$s). MP4 is a container; codec support depends on the stream and device decoders.</string>
+    <string name="brightness_overlay">Brightness %1$d%%</string>
+    <string name="volume_overlay">Volume %1$d%%</string>
+    <string name="content_desc_album_art">Album artwork</string>
+    <string name="content_desc_media_icon">Media type icon</string>
+</resources>

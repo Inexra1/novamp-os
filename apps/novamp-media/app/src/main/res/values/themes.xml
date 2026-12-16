@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.NovampMedia" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorPrimary">@color/novamp_accent</item>
+        <item name="colorPrimaryVariant">@color/novamp_accent_dark</item>
+        <item name="colorOnPrimary">@color/novamp_bg</item>
+        <item name="colorSurface">@color/novamp_surface</item>
+        <item name="colorOnSurface">@color/novamp_text_primary</item>
+        <item name="android:windowBackground">@color/novamp_bg</item>
+        <item name="android:statusBarColor">@color/novamp_bg</item>
+        <item name="android:navigationBarColor">@color/novamp_bg</item>
+        <item name="android:textColorPrimary">@color/novamp_text_primary</item>
+        <item name="android:textColorSecondary">@color/novamp_text_secondary</item>
+    </style>
+
+    <style name="Theme.NovampMedia.Fullscreen" parent="Theme.NovampMedia">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>
