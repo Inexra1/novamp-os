@@ -27,3 +27,7 @@ gradle -p apps/novamp-media --no-daemon testDebugUnitTest assembleDebug
 ```
 
 See [DEPENDENCIES.md](DEPENDENCIES.md) for every pinned library and license.
+
+## Alternative AOSP integration (if Media3 `1.1.1` Soong prebuilts are absent)
+
+Build the signed APK independently via Gradle on the build host (**never** commit APKs to Git), then replace `Android.bp` locally with an `android_app_import` module (`name: "NovampMedia"`, `apk: "prebuilt/NovampMedia.apk"`, `presigned: true`, `product_specific: true`).

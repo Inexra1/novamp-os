@@ -17,7 +17,7 @@
 ## 2. Device tree & pure-AOSP decoupling
 
 - Upstream `twolip/device.mk` inherits `sdm660-common/sdm660.mk` (which pulls `XiaomiDoze`, `IFAAService`, `vendor.lineage.livedisplay@2.0`, `vendor.lineage.trust@1.0`, `overlay-lineage`, `ANT+`) and sets `BOARD_HAVE_QCOM_FM := true` (`FM2`).
-- `sdm660-common/Android.mk` filters `jasmine_sprout jason lavender platina twolip wayne whyred` and `twolip/Android.mk` filters `twolip` — **missing `tulip`**, which would silently skip `libinit_sdm660`, `libcamera_sdm660_shim`, RFS/WCNSS/EGL/IMS symlinks, mount points, and overlays. Fixed via [device/xiaomi/tulip/patches/0002-tulip-target-device-filter.patch](../device/xiaomi/tulip/patches/0002-tulip-target-device-filter.patch).
+- `sdm660-common/Android.mk` filters `jasmine_sprout jason lavender platina twolip wayne whyred` and `twolip/Android.mk` filters `twolip` — **missing `tulip`**, which would silently skip `libinit_sdm660`, `libcamera_sdm660_shim`, RFS/WCNSS/EGL/IMS symlinks, mount points, and overlays. Fixed via [device/xiaomi/tulip/patches/0002-sdm660-common-target-device-filter.patch](../device/xiaomi/tulip/patches/0002-sdm660-common-target-device-filter.patch) and [device/xiaomi/tulip/patches/0003-twolip-target-device-filter.patch](../device/xiaomi/tulip/patches/0003-twolip-target-device-filter.patch).
 - Pure AOSP `device/xiaomi/tulip/device.mk` deliberately avoids inheriting `twolip/device.mk` directly; see [device/xiaomi/tulip/patches/README.md](../device/xiaomi/tulip/patches/README.md) for the exact stripping checklist.
 
 ## 3. Kernel, storage, and power/RAM findings

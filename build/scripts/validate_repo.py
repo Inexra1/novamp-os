@@ -47,7 +47,8 @@ REQUIRED_PATHS = [
     "device/xiaomi/tulip/BoardConfig.mk",
     "device/xiaomi/tulip/patches/README.md",
     "device/xiaomi/tulip/patches/0001-sdm660-common-emmc-mmcblk0.patch",
-    "device/xiaomi/tulip/patches/0002-tulip-target-device-filter.patch",
+    "device/xiaomi/tulip/patches/0002-sdm660-common-target-device-filter.patch",
+    "device/xiaomi/tulip/patches/0003-twolip-target-device-filter.patch",
     "kernel/xiaomi/tulip/README.md",
     "kernel/xiaomi/tulip/kernel-spec.env",
     "vendor/xiaomi/tulip/README.md",
@@ -76,7 +77,9 @@ REQUIRED_PATHS = [
     "rust/novamp-diagd/src/main.rs",
     "device/xiaomi/tulip/sdm660_pure_aosp.mk",
     "device/xiaomi/tulip/vintf/manifest_pure_aosp.xml",
+    "system/init/Android.bp",
     "system/init/novamp_diagd.rc",
+    "system/sepolicy/private/file_contexts",
     "system/sepolicy/private/service.te",
     "system/sepolicy/private/service_contexts",
     "system/sepolicy/private/novamp_diagd.te",
@@ -84,8 +87,12 @@ REQUIRED_PATHS = [
     "apps/novamp-media/DEPENDENCIES.md",
     "apps/novamp-media/app/build.gradle.kts",
     "apps/novamp-media/app/src/main/AndroidManifest.xml",
+    "build/scripts/audit_aosp_manifest_conflicts.py",
+    "build/scripts/verify_kernel_config.py",
+    "build/scripts/novamp_build_rom.sh",
     "docs/gms-and-google-apps.md",
     "docs/media-hardware-validation.md",
+    "docs/phase5-device-test-checklist.md",
 ]
 
 EXPECTED_APPS = [
@@ -132,6 +139,7 @@ ALLOWED_BP_MODULES = {
     "rust_test_host",
     "aidl_interface",
     "android_app",
+    "prebuilt_etc",
 }
 BP_TOP_MODULE_RE = re.compile(r"^([a-z][a-z0-9_]*)\s*\{", re.MULTILINE)
 BP_NAME_RE = re.compile(r'\bname\s*:\s*"([^"]+)"')
@@ -533,6 +541,31 @@ def check_phase4_consistency(errors: list[str]) -> None:
                 errors.append(f"INTERNET permission forbidden in {src.relative_to(REPO_ROOT)}")
 
 
+def check_phase5_consistency(errors: list[str]) -> None:
+    fc_text = (REPO_ROOT / "system/sepolicy/private/file_contexts").read_text(encoding="utf-8")
+    if "/system_ext/bin/novamp-diagd" not in fc_text or "novamp_diagd_exec" not in fc_text:
+        errors.append("file_contexts missing /system_ext/bin/novamp-diagd -> novamp_diagd_exec")
+    te_text = (REPO_ROOT / "system/sepolicy/private/novamp_diagd.te").read_text(encoding="utf-8")
+    if "coredomain" not in te_text:
+        errors.append("novamp_diagd.te missing required Treble coredomain attribute")
+    board_cfg = (REPO_ROOT / "device/xiaomi/tulip/BoardConfig.mk").read_text(encoding="utf-8")
+    if "SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += vendor/novamp/system/sepolicy/private" not in board_cfg:
+        errors.append("BoardConfig.mk missing SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS for novamp sepolicy")
+    if "TARGET_KERNEL_CLANG_COMPILE := true" not in board_cfg:
+        errors.append("BoardConfig.mk missing TARGET_KERNEL_CLANG_COMPILE := true")
+    for script in (
+        "build/scripts/audit_aosp_manifest_conflicts.py",
+        "build/scripts/verify_kernel_config.py",
+    ):
+        res = subprocess.run(
+            [sys.executable, str(REPO_ROOT / script), "--self-test"],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode != 0:
+            errors.append(f"{script} --self-test failed: {res.stderr.strip()}")
+
+
 def main() -> int:
     errors: list[str] = []
     check_required_paths(errors)
@@ -548,6 +581,7 @@ def main() -> int:
     check_rust_no_unsafe(errors)
     check_phase3_consistency(errors)
     check_phase4_consistency(errors)
+    check_phase5_consistency(errors)
 
     if errors:
         print("Repository validation FAILED:", file=sys.stderr)

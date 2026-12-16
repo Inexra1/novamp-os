@@ -36,14 +36,3 @@ android_app {
         enabled: false,
     },
 }
-
-// Alternative Phase 5/6 integration if Media3 1.1.1 Soong prebuilts are absent in AOSP 13:
-// Build the standalone signed APK via Gradle CI (`apps/novamp-media`), place it ONLY on
-// the local build host (NEVER commit APKs to Git!), and swap the module above for:
-//
-// android_app_import {
-//     name: "NovampMedia",
-//     apk: "prebuilt/NovampMedia.apk",
-//     presigned: true,
-//     product_specific: true,
-// }

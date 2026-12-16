@@ -1,13 +1,14 @@
-name: Novamp OS CI (Phase 4)
+name: Novamp OS CI (Phase 5)
 
-# Clearly separated verification layers:
-#   1. repo-checks         -> static validation (structure, manifests, VINTF, SELinux, GMS-free)
-#   2. rust-quality        -> Rust fmt/clippy/unit tests/doc/CLI smoke test (stable)
-#   3. rust-msrv           -> Rust AOSP 13 MSRV check (rustc 1.64.0)
-#   4. novamp-media-android -> Standalone Gradle API 33 build + JVM unit tests (NOT Soong!)
+# Clearly separated verification categories:
+#   1. repo-checks          -> Static repository validation (incl. Phase 5 script self-tests)
+#   2. rust-quality         -> Rust fmt/clippy/unit tests/doc/CLI smoke test (stable)
+#   3. rust-msrv            -> Rust AOSP 13 MSRV check (rustc 1.64.0)
+#   4. novamp-media-android -> Standalone Gradle API 33 build, JUnit, APK audit & SDK aidl check
+#   5. kernel-arm64-clang   -> Real Linux 4.19.325 (365e6cbd) ARM64 Clang config + Image.gz-dtb build
 #
-# NOT executed in CI: AOSP 13 `soong_ui` / `aidl` / `checkpolicy` / `check-vintf-all`,
-# full ROM images (`boot.img`/`system.img`/`vendor.img`), or physical `tulip` testing.
+# NOT executed in CI: full AOSP 13 `soong_ui` / Kati / `sepolicy` / `check-vintf-all`,
+# `boot.img`/`system.img`/`vendor.img` ROM generation, or physical `tulip` testing.
 
 on:
   push:
@@ -27,7 +28,7 @@ concurrency:
 
 jobs:
   repo-checks:
-    name: Static validation (manifests, VINTF, bp, AIDL, rc, SELinux, policy)
+    name: Static validation (manifests, VINTF, bp, AIDL, rc, SELinux, scripts)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -112,7 +113,7 @@ jobs:
         run: cargo test --workspace
 
   novamp-media-android:
-    name: Novamp Media Player — Gradle API 33 build & JUnit tests (not Soong)
+    name: Novamp Media Player Gradle API 33 + SDK aidl check (not Soong)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -129,7 +130,7 @@ jobs:
         with:
           gradle-version: "8.2"
 
-      - name: Ensure Android SDK API 33 platform and build-tools
+      - name: Ensure Android SDK API 33 platform and build-tools 33.0.1
         run: |
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
@@ -138,7 +139,21 @@ jobs:
             yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "platforms;android-33" "build-tools;33.0.1" > /dev/null
           fi
 
-      - name: Build debug APK and run JVM unit tests
+      - name: Compile INovampDiagnostics.aidl with SDK build-tools 33.0.1 aidl (Java backend)
+        run: |
+          AIDL_BIN="$ANDROID_SDK_ROOT/build-tools/33.0.1/aidl"
+          OUT_DIR=$(mktemp -d)
+          if ! out=$("$AIDL_BIN" --lang=java -I system/aidl -o "$OUT_DIR" system/aidl/org/novamp/diagnostics/INovampDiagnostics.aidl 2>&1); then
+            escaped=$(printf '%s' "$out" | tail -n 40 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=aidl API 33 failure::$escaped"
+            printf '%s\n' "$out"
+            exit 1
+          fi
+          gen_size=$(wc -c < "$OUT_DIR/org/novamp/diagnostics/INovampDiagnostics.java")
+          echo "::notice title=aidl API 33 OK::Compiled INovampDiagnostics.aidl (--lang=java, ${gen_size} bytes generated; Rust backend still requires AOSP Soong)"
+          rm -rf "$OUT_DIR"
+
+      - name: Build debug APK, run JVM unit tests, and audit compiled APK
         run: |
           if ! out=$(gradle -p apps/novamp-media --no-daemon testDebugUnitTest assembleDebug 2>&1); then
             escaped=$(printf '%s' "$out" | tail -n 80 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
@@ -146,4 +161,63 @@ jobs:
             printf '%s\n' "$out"
             exit 1
           fi
-          printf '%s\n' "$out" | tail -n 40
+          APK="apps/novamp-media/app/build/outputs/apk/debug/app-debug.apk"
+          AAPT2="$ANDROID_SDK_ROOT/build-tools/33.0.1/aapt2"
+          perms=$("$AAPT2" dump permissions "$APK" | tr '\n' ' ')
+          if echo "$perms" | grep -q "android.permission.INTERNET"; then
+            echo "::error title=APK audit failure::Unexpected INTERNET permission in $APK"
+            exit 1
+          fi
+          apk_bytes=$(stat -c%s "$APK")
+          apk_sha=$(sha256sum "$APK" | awk '{print $1}')
+          echo "::notice title=NovampMedia APK audit OK::size=${apk_bytes} bytes sha256=${apk_sha} perms=${perms}"
+
+  kernel-arm64-clang:
+    name: Kernel ARM64 Clang config + Image.gz-dtb build (365e6cbd)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Report runner specs & install kernel build deps
+        run: |
+          specs="cpus=$(nproc) ram=$(free -h | awk '/Mem:/{print $2}') disk_avail=$(df -h / | awk 'NR==2{print $4}')"
+          echo "$specs"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison build-essential flex libelf-dev libssl-dev cpio clang lld llvm gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi > /dev/null
+          cc_ver=$(clang --version | head -n 1)
+          echo "::notice title=Kernel runner specs::${specs} | ${cc_ver}"
+
+      - name: Shallow fetch pinned kernel_xiaomi_sdm660 (365e6cbd)
+        run: |
+          mkdir -p /tmp/ksrc
+          git -C /tmp/ksrc init -q
+          git -C /tmp/ksrc remote add origin https://github.com/LineageOS/android_kernel_xiaomi_sdm660.git
+          git -C /tmp/ksrc fetch --depth=1 origin 365e6cbdef02a80f31b5b0f9629b07a3701e98dc
+          git -C /tmp/ksrc checkout -q FETCH_HEAD
+          python3 build/scripts/verify_kernel_config.py --kernel-dir /tmp/ksrc
+
+      - name: Configure and compile ARM64 Image.gz-dtb with Clang/LLVM
+        run: |
+          KOUT=/tmp/kout
+          mkdir -p "$KOUT"
+          if ! cfg_out=$(make -C /tmp/ksrc O="$KOUT" ARCH=arm64 CC=clang LLVM=1 \
+              vendor/sdm660-perf_defconfig vendor/xiaomi/sdm660.config vendor/xiaomi/tulip.config 2>&1); then
+            escaped=$(printf '%s' "$cfg_out" | tail -n 60 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=kernel defconfig failure::$escaped"
+            printf '%s\n' "$cfg_out"
+            exit 1
+          fi
+          if ! bld_out=$(make -C /tmp/ksrc O="$KOUT" ARCH=arm64 CC=clang LLVM=1 \
+              CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+              -j"$(nproc)" Image.gz-dtb 2>&1); then
+            escaped=$(printf '%s' "$bld_out" | tail -n 80 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=kernel Image.gz-dtb compile failure::$escaped"
+            printf '%s\n' "$bld_out" | tail -n 120
+            exit 1
+          fi
+          IMG="$KOUT/arch/arm64/boot/Image.gz-dtb"
+          img_bytes=$(stat -c%s "$IMG")
+          img_sha=$(sha256sum "$IMG" | awk '{print $1}')
+          echo "::notice title=Kernel Image.gz-dtb compiled OK::size=${img_bytes} bytes sha256=${img_sha} clang=$(clang --version | head -n 1)"
