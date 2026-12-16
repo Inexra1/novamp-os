@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Novamp OS Project <novamp@example.invalid>
+Date: Wed, 16 Dec 2026 00:00:00 +0000
+Subject: [PATCH] msm: camera_v2-legacy: fix indentation in msm_isp40.c
+
+sdm660-perf_defconfig enables CONFIG_CC_WERROR=y. In
+LineageOS/android_kernel_xiaomi_sdm660 @ 365e6cbd,
+camera_v2-legacy/isp/msm_isp40.c:238-243 has mis-indented `else` and
+`kfree()` calls, triggering -Werror,-Wmisleading-indentation even on
+AOSP 13's pinned clang-r450784d (14.0.6).
+
+Matches camera_v2/isp/msm_isp40.c:234-240 (already fixed upstream)
+verbatim with zero behavioral change and without disabling -Werror.
+
+Signed-off-by: Novamp OS Project <novamp@example.invalid>
+---
+--- a/drivers/media/platform/msm/camera_v2-legacy/isp/msm_isp40.c
++++ b/drivers/media/platform/msm/camera_v2-legacy/isp/msm_isp40.c
+@@ -235,12 +235,12 @@
+ 						__func__);
+ 					kfree(ds_settings);
+ 					kfree(ds_regs);
+-	} else {
++				} else {
+ 					for (i = 0; i < ds_entries; i++)
+ 						msm_camera_io_w(ds_settings[i],
+ 							vfebase + ds_regs[i]);
+-						kfree(ds_regs);
+-						kfree(ds_settings);
++					kfree(ds_regs);
++					kfree(ds_settings);
+ 				}
+ 			} else {
+ 				kfree(ds_regs);
+-- 
+2.39.0

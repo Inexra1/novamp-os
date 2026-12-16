@@ -10,6 +10,10 @@ Per `build/soong/cc/config/global.go` (`LineageOS/android_build_soong` `lineage-
 
 All 25 `Makefile`s under `drivers/media/platform/msm/camera_v2-legacy/` omit `$(srctree)/` on `-Idrivers/...` (and omit `-legacy` on `camera_v2`), unlike `camera_v2/`. That breaks out-of-tree `O=` builds (`camera.c:33: 'msm.h'` and `msm_camera_tz_util.c:19: 'qseecom_kernel.h'`). Both `build/scripts/novamp_build_rom.sh` and `.github/workflows/ci.yml` normalize those flags via `sed -E` before running `make`.
 
+## Upstream-parity indentation fix: `0002-camera-v2-legacy-msm-isp40-indentation.patch`
+
+`sdm660-perf_defconfig:741` enables **`CONFIG_CC_WERROR=y`**. Under AOSP 13's exact `clang-r450784d` (`14.0.6`), `camera_v2-legacy/isp/msm_isp40.c:238-243` triggers `-Werror,-Wmisleading-indentation` because `}` `else` and `kfree()` are mis-indented. Patch `0002` restores exact indentation parity with `camera_v2/isp/msm_isp40.c:234-240` (zero behavioral change, keeps `-Werror` strict).
+
 ## Approach B (standby patch): `0001-camera-v2-legacy-vm-fault-t.patch`
 
 - **When to apply:** Only if compiling with Clang 16+/21+ (or upgrading away from `clang-r450784d`) where `-Wincompatible-function-pointer-types` is an error by default.
