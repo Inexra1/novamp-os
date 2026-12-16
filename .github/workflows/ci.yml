@@ -26,10 +26,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
@@ -44,7 +44,7 @@ jobs:
         working-directory: rust
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Rust stable with rustfmt and clippy
         uses: dtolnay/rust-toolchain@stable
@@ -52,10 +52,22 @@ jobs:
           components: rustfmt, clippy
 
       - name: Check formatting
-        run: cargo fmt --all -- --check
+        run: |
+          if ! diff_out=$(cargo fmt --all -- --check 2>&1); then
+            escaped=$(printf '%s' "$diff_out" | head -n 60 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=rustfmt diff::$escaped"
+            printf '%s\n' "$diff_out"
+            exit 1
+          fi
 
       - name: Run clippy static analysis
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: |
+          if ! out=$(cargo clippy --workspace --all-targets -- -D warnings 2>&1); then
+            escaped=$(printf '%s' "$out" | tail -n 60 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=clippy failure::$escaped"
+            printf '%s\n' "$out"
+            exit 1
+          fi
 
       - name: Run unit tests
         run: cargo test --workspace
@@ -76,7 +88,7 @@ jobs:
         working-directory: rust
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Rust 1.64.0 (matches AOSP 13 prebuilts/rust)
         uses: dtolnay/rust-toolchain@1.64.0
