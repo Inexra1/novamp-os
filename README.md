@@ -4,7 +4,7 @@
 
 > **Project status — Phase 3 (Build System Integration & Pre-Build Validation)**
 >
-> All source-level pre-build integration checks are aligned with pure AOSP `android-13.0.0_r75`: SHA-pinned local manifest, decoupled `novamp_tulip` makefiles, DTS-verified `TARGET_SCREEN_HEIGHT := 2280`, pre-build patches for eMMC `mmcblk0` and `TARGET_DEVICE=tulip`, corrected 1,141-entry blob provenance + `--verify-only` extraction wrapper, shared `rust/Android.bp` Soong namespace, camera scope excluding 4K (`720p30` fallback, `1080p30` baseline, gated `1080p60`/`1440p30`), draft read-only `INovampDiagnostics` AIDL contract, implementation contracts for the **6 scoped Novamp apps** (no Novamp Music), `check_aosp_tree.py`, and CI validation.
+> All source-level pre-build integration checks are aligned with pure AOSP `android-13.0.0_r75`: SHA-pinned local manifest, `sdm660_pure_aosp.mk`, stripped pure-AOSP VINTF manifest, DTS-verified `TARGET_SCREEN_HEIGHT := 2280`, pre-build patches (`0001`/`0002`), blob provenance + `--verify-only` extraction wrapper, `rust/novamp-core` + `novamp-diag` (`--stat`, `--thermal-dir`) + Soong-only `novamp-diagd` draft, enforcing SELinux draft, camera scope excluding 4K (`720p30` fallback, `1080p30` baseline, gated `1080p60`/`1440p30`), **`Novamp Media Player` Kotlin MVP (`apps/novamp-media/`, Media3 `1.1.1`, API 33, zero GMS)**, GMS policy doc, media HW validation plan, `check_aosp_tree.py`, and CI validation.
 >
 > **It does NOT yet contain a synced AOSP tree, extracted proprietary vendor blobs, a built/bootable ROM, or physical device test evidence.**
 
@@ -33,7 +33,8 @@
 ```text
 novamp-os/
 ├── .github/workflows/   # Lightweight CI (policy/validator + Rust quality + MSRV 1.64)
-├── apps/                # 6 app contracts: Browser, Files, Camera, Settings, Monitor, Notes
+├── apps/                # 6 scoped apps: Browser, Camera, Settings, Monitor, Notes, Media Player (MVP)
+│                        # (Novamp Files and Novamp Music are EXCLUDED)
 ├── build/               # Pinned AOSP 13 manifest, build guide, validate_repo & check_aosp_tree
 ├── device/xiaomi/tulip/ # Pure-AOSP novamp_tulip config & pre-build upstream patches
 ├── docs/                # Research, AIDL design, build readiness & ADRs (0001–0008)

@@ -1,6 +1,22 @@
-# Android 13 Build Readiness Assessment (End of Phase 3)
+# Android 13 Build Readiness Assessment (End of Phase 4)
 
-> **Honest status: PRE-BUILD SOURCE PREP COMPLETE — NOT YET COMPILED OR BOOT-TESTED.** No `repo sync`, `soong_ui`/`m` compilation, vendor blob extraction, kernel build, or physical device test has occurred.
+> **Honest status: PRE-BUILD SOURCE PREP & STANDALONE MEDIA PLAYER MVP COMPLETE — NOT YET AOSP-COMPILED OR BOOT-TESTED.** No `repo sync`, `soong_ui`/`m` compilation, vendor blob extraction, kernel build, ROM image creation, or physical `tulip` test has occurred.
+
+## Phase 4 manifest conflict audit (`hardware/google/pixel` & `external/json-c`)
+
+| Path | Conflict risk | Status & resolution rule |
+| --- | --- | --- |
+| `hardware/google/pixel` | `android-13.0.0_r75` includes `platform/hardware/google/pixel`; `hardware/xiaomi/aidl/power-libperfmgr/Android.mk` requires `hardware/google/{interfaces,pixel}` in `PRODUCT_SOONG_NAMESPACES` and links `libperfmgr` + `pixel-power-ext-V1-ndk`. | **Unverified without `repo sync`** (`android.googlesource.com` unreachable here). Default keeps AOSP `r75` copy; only add `<remove-project name="platform/hardware/google/pixel" />` + pinned LineageOS fork if Soong fails on missing symbols. |
+| `external/json-c` | `build/manifests/novamp-aosp13-tulip.xml` pins `LineageOS/android_external_json-c` (`b6704a11c8ec`). Check whether `platform/external/json-c` exists in AOSP `r75` (`repo sync` rejects duplicate paths!). | **Unverified without `repo sync`.** Run `build/scripts/check_aosp_tree.py` post-sync; remove duplicate or add `<remove-project name="platform/external/json-c" />` if present. |
+| `vendor.xiaomi.hardware.mlipay@1.1` & `keymaster@4.0.vendor` | Retained in `device/xiaomi/tulip/sdm660_pure_aosp.mk` (`mlipay@1.1` also in `vintf/manifest_pure_aosp.xml`) pending real blob `readelf -d` checks. | **Do not strip blindly.** Audit post-extraction with `vendor/xiaomi/tulip/extract-blobs.sh --verify-only` + `m check-vintf-all`. |
+
+## Explicit verification layers (Phase 4 honesty matrix)
+
+1. **Static validation** — `build/scripts/validate_repo.py` (CI `repo-checks`).
+2. **Unit tests** — Rust `cargo test` (`stable` + MSRV `1.64.0`) + JVM JUnit 4 tests for `novamp-media`.
+3. **Standalone Android Gradle build** — `gradle -p apps/novamp-media --no-daemon testDebugUnitTest assembleDebug` (CI `novamp-media-android`, JDK 17 + API 33 + Gradle 8.2).
+4. **AOSP Soong / AIDL / SELinux / Kati compilation** — **NOT RUN** (no AOSP 13 build host available).
+5. **Full ROM compilation (`boot.img`, `system.img`, `vendor.img`) & physical `tulip` testing** — **NOT RUN** (requires x86_64 host + real device).
 
 ## 1. Correction of Phase 2 Git file counts (verified via `git diff --name-status a671dff..232ea6e`)
 

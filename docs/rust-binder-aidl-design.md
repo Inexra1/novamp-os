@@ -1,6 +1,6 @@
 # Rust Binder & AIDL Integration Design (Android 13)
 
-> **Scope:** Phase 2 architectural design only. No background system daemon is compiled or started yet. **Strict safety rule:** future Novamp Rust services may expose **read-only diagnostics and opt-in policy metadata only** — never kernel memory modification, process killing, or aggressive RAM cleaning.
+> **Scope:** Phase 4 update — `novamp-core::system_info`, extended `INovampDiagnostics.aidl`, Soong-only `novamp-diagd` (`#![forbid(unsafe_code)]`), `system/init/novamp_diagd.rc` (`user system`), and enforcing `system/sepolicy/private/` draft files are now checked in. **Status:** `novamp-core` is Cargo-unit-tested; `novamp-diagd`, AIDL, and SELinux policy are **NOT yet compiled under AOSP 13 Soong / `aidl` / `checkpolicy`**. Strict safety rule: read-only diagnostics only — never kernel memory modification, process killing, background polling, or aggressive RAM cleaning.
 
 ## 1. Current Rust foundation (preserved)
 

@@ -45,7 +45,7 @@ In `sdm660-common`, **`manifest.xml`, `framework_manifest.xml`, and `compatibili
 | Area | Verified upstream state | Risk / Phase 4 action |
 | --- | --- | --- |
 | **Keymaster** | `twolip/proprietary-files.txt` ships `keymaster@3.0-service-qti`; `twolip/configs/manifest.xml` (`target-level="3"`) declares `keymaster@3.0`; `sdm660.mk` installs **`keymaster@4.0.vendor` interface lib** (NOT a `@4.0` service!) | **High:** Audit `readelf -d` on extracted blobs + pass `m check-vintf-all` |
-| **LineageOS / ANT+ / FM HALs in manifest** | `sdm660-common/manifest.xml` (`target-level="4"`) declares `vendor.lineage.livedisplay@2.0`, `com.dsi.ant@1.0`, `vendor.qti.hardware.fm@1.0`, and `vendor.xiaomi.hardware.mlipay@1.1` | Remove `livedisplay`, `ant`, and `fm` entries when those services are omitted; audit `mlipay` |
+| **LineageOS / ANT+ / FM HALs in manifest** | `sdm660-common/manifest.xml` (`target-level="4"`) declares `vendor.lineage.livedisplay@2.0`, `com.dsi.ant@1.0`, `vendor.qti.hardware.fm@1.0`, and `vendor.xiaomi.hardware.mlipay@1.1` | **Done in Phase 4:** `device/xiaomi/tulip/vintf/manifest_pure_aosp.xml` strips `livedisplay`, `ant`, and `fm` (56 HAL entries kept); `mlipay@1.1` retained pending Phase 5 `readelf` + `check-vintf-all` audit. |
 | **SELinux** | `device/qcom/sepolicy-legacy-um` + `sdm660-common/sepolicy/{vendor,private,public}` (21 vendor `.te`/contexts files; `private/system_app.te` has `hal_client_domain(system_app, hal_mlipay)`) | Keep **Enforcing**; audit `hal_mlipay` and capture real `avc: denied` logs post-boot |
 | **Future Novamp service** | No daemon yet; `novamp-diag` is read-only CLI | Dedicated unprivileged domain in [rust-binder-aidl-design.md](rust-binder-aidl-design.md) |
 
