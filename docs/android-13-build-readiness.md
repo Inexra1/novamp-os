@@ -1,6 +1,37 @@
-# Android 13 Build Readiness Assessment (End of Phase 4)
+# Android 13 Build Readiness Assessment (End of Phase 5)
 
-> **Honest status: PRE-BUILD SOURCE PREP & STANDALONE MEDIA PLAYER MVP COMPLETE — NOT YET AOSP-COMPILED OR BOOT-TESTED.** No `repo sync`, `soong_ui`/`m` compilation, vendor blob extraction, kernel build, ROM image creation, or physical `tulip` test has occurred.
+> **Honest status: AOSP `r75` MANIFEST CONFLICT AUDIT, PATCH DRY-RUN, KERNEL CONFIG AUDIT, SELINUX/INIT FIXES, API 33 `aidl` & `NovampMedia` GRADLE BUILD VERIFIED — FULL AOSP SYNC/SOONG/ROM IMAGES & PHYSICAL `tulip` TESTING STILL BLOCKED ON BUILD HOST & HARDWARE.**
+
+## Phase 5 verified results (against real upstream sources)
+
+| Check | Ground-truth source | Result |
+| --- | --- | --- |
+| **AOSP `r75` manifest conflict audit** (`audit_aosp_manifest_conflicts.py`) | `aosp-mirror/platform_manifest` tag `android-13.0.0_r75` (`default.xml`, 1,153 projects, SHA `d64d8385...`) | **0 collisions** (direct, linkfile, or nested). **`external/json-c` is ABSENT** in `r75` (no overlap!). `hardware/google/{pixel,pixel-sepolicy,interfaces}` are all **present** in `r75`. |
+| **Upstream patches `0001`/`0002`/`0003`** | Real pinned `sdm660-common` (`f90dd88e`) & `twolip` (`5b0a7602`) files | **ALL 3 `git apply --check` CLEAN** after splitting concatenated `0002` into `0002` (`sdm660-common`) + `0003` (`twolip`). |
+| **Kernel config & toolchain audit** (`verify_kernel_config.py`) | Real pinned `kernel_xiaomi_sdm660` (`365e6cbd`, Linux `4.19.325`) | **15/15 required options matched.** **`CONFIG_LTO_CLANG=y`** (requires Clang — AOSP `r75` ships `prebuilts/clang/host/linux-x86`, **NO `gcc-4.9`**); **`CONFIG_QCA_CLD_WLAN=m`** (loadable module). Pure AOSP has no `vendor/lineage/build/tasks/kernel.mk`, so `Image.gz-dtb` builds first via `clang` and passes `TARGET_PREBUILT_KERNEL`. |
+| **SELinux labels & `file_contexts`** | `LineageOS/android_system_sepolicy` (`lineage-20.0`, A13) `public/file.te` & `attributes` | `proc_meminfo`, `proc_loadavg`, `proc_stat`, `sysfs_thermal` confirmed. Added missing **`system/sepolicy/private/file_contexts`**, **`coredomain`** on `novamp_diagd`, **`SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS`** in `BoardConfig.mk`, and **`system/init/Android.bp`**. |
+| **Keymaster & `mlipay@1.1` evidence** | `twolip/configs/manifest.xml`, `twolip/proprietary-files.txt`, `sdm660-common/proprietary-files.txt` | `twolip` ships & declares `keymaster@3.0-service-qti` (`target-level="3"`); `sdm660-common` ships `libkeymaster{deviceutils,provision,utils}.so` + `mlipayd@1.1` + `keymaster@4.0.vendor` HIDL lib. **Cannot strip until real blob `readelf -d` + `m check-vintf-all` run.** |
+| **`BoardConfigCommon.mk:161` finding** | `sdm660-common/BoardConfigCommon.mk` | Hard-includes `vendor/xiaomi/sdm660-common/BoardConfigVendor.mk` (not `-include`). Extract blobs before running Kati / `lunch`. |
+
+## Build-host evaluation (no paid infrastructure provisioned)
+
+Per [AOSP official requirements](https://source.android.com/docs/setup/start/requirements): x86_64 Linux, **>=64 GiB RAM** (32 GiB practical minimum with swap), **>=400 GiB free SSD**.
+
+| Host option | Specs / status | Suitable for full AOSP 13? |
+| --- | --- | :---: |
+| **Arena sandbox (local)** | 2 vCPU, 3.8 GiB RAM, 20 GiB free disk, no `android.googlesource.com` | **NO** |
+| **GitHub-hosted `ubuntu-latest`** | Ephemeral runner, ~16 GiB RAM, limited free SSD | **NO for full AOSP**; **YES** for Rust, Gradle, API 33 `aidl`, kernel `clang` compile check |
+| **Self-hosted Linux x86_64 runner** | User-owned/rented Ubuntu 22.04, 32–64 GiB RAM, 400–500+ GiB SSD ([AOSPbuild pattern](https://github.com/satyamsinha/AOSPbuild)) | **YES** — run `./build/scripts/novamp_build_rom.sh --aosp-dir /data/aosp13` |
+| **Oracle Cloud Free Ampere A1** | ARM64 CPU | **NO** (AOSP prebuilt host tools require x86_64) |
+
+## Explicit verification layers (Phase 5 honesty matrix)
+
+1. **Static repository validation** — `build/scripts/validate_repo.py` (CI `repo-checks`).
+2. **Rust unit tests & lint** — `cargo test` (`stable` + `rustc 1.64.0`), `rustfmt`, `clippy -D warnings`, `novamp-diag` smoke test.
+3. **Standalone Android Gradle build & API 33 `aidl`** — `gradle assembleDebug testDebugUnitTest`, `aapt2 dump permissions`, APK SHA-256, and SDK `build-tools/33.0.1/aidl` check on `INovampDiagnostics.aidl` (**NOT Soong `--lang=rust`**).
+4. **ARM64 kernel compilation check** — GitHub Actions `kernel-arm64-clang` job (see CI run results; separate from ROM image build).
+5. **AOSP Soong / Kati / `sepolicy` / `check-vintf-all` & full ROM images** — **NOT RUN** (requires x86_64 host + authorized extracted blobs).
+6. **Physical `tulip` testing** — **NOT RUN** (see [phase5-device-test-checklist.md](phase5-device-test-checklist.md)).
 
 ## Phase 4 manifest conflict audit (`hardware/google/pixel` & `external/json-c`)
 
