@@ -1,0 +1,33 @@
+// Draft Soong definition for Novamp OS read-only diagnostics AIDL interface.
+// STATUS: Phase 2 DRAFT — NOT YET BUILT WITH AOSP 13 SOONG (`m`).
+// Platform/system_ext only (no "vintf" stability freeze required yet).
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+soong_namespace {}
+
+aidl_interface {
+    name: "org.novamp.diagnostics",
+    local_include_dir: ".",
+    srcs: [
+        "org/novamp/diagnostics/INovampDiagnostics.aidl",
+    ],
+    unstable: true,
+    backend: {
+        java: {
+            enabled: true,
+            platform_apis: true,
+        },
+        rust: {
+            enabled: true,
+        },
+        cpp: {
+            enabled: false,
+        },
+        ndk: {
+            enabled: false,
+        },
+    },
+}

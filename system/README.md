@@ -1,10 +1,9 @@
-# `system/` — Novamp OS System Layer Integration (Planned)
+# `system/` — Pure AOSP System Layer
 
-This directory is reserved for Novamp OS system-layer integration added in Phase 2 and Phase 3, keeping modifications isolated from core AOSP projects:
+Houses Novamp OS's lightweight Android 13 system-side integration (strictly `system` / `system_ext`, never breaking Treble vendor boundaries or modifying kernel memory / `lmkd`):
 
-- **Init definitions (`.rc`):** Service startup files for `novamp-cored` and scheduled diagnostics (placed in `/system_ext/etc/init/`).
-- **SELinux policy:** Dedicated minimal-privilege domains and read-only `/proc` / `/sys` rules for Novamp Rust daemons (enforcing mode preserved).
-- **AIDL interfaces:** Versioned `aidl_interface` definitions enabling both `java` and `rust` backends (`backend: { rust: { enabled: true } }` is required on Android 13).
-- **RRO overlays:** Runtime Resource Overlays for Novamp branding and UI tuning without invasive forks of `frameworks/base`.
-
-No stub `.rc`, fake SELinux policy, or mock AIDL files are added before Phase 2 AOSP tree integration. See [docs/architecture.md](../docs/architecture.md).
+- `novamp_system.mk` — Minimal pure-AOSP product snippet setting `ro.novamp.*` identifiers and registering Soong namespaces.
+- `aidl/` — Draft read-only Binder/AIDL contract (`INovampDiagnostics`) designed for future Rust (`libbinder_rs`) + Kotlin/Java IPC.
+- `init/README.md` — Planned `init` `.rc` contract for unprivileged, on-demand services (`user system`, zero root daemons).
+- `sepolicy/README.md` — Enforcing-mode SELinux plan for future Novamp domains.
+- `overlays/README.md` — Non-invasive Runtime Resource Overlay (RRO) strategy instead of deep AOSP forks.
