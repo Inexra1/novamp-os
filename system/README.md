@@ -7,3 +7,5 @@ Houses Novamp OS's lightweight Android 13 system-side integration (strictly `sys
 - `init/README.md` — Planned `init` `.rc` contract for unprivileged, on-demand services (`user system`, zero root daemons).
 - `sepolicy/README.md` — Enforcing-mode SELinux plan for future Novamp domains.
 - `overlays/README.md` — Non-invasive Runtime Resource Overlay (RRO) strategy instead of deep AOSP forks.
+
+Google Mobile Services is not part of AOSP. The base product must not reference or package Google proprietary APKs, libraries or services unless the project has the required authorization and a valid integration path. See [Google app integration](../docs/google-app-integration.md).
