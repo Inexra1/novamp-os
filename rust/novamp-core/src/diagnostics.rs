@@ -127,24 +127,25 @@ pub fn parse_meminfo(input: &str) -> Result<MemInfo, DiagnosticsError> {
             Some(token) => token,
             None => continue,
         };
-        let parsed = match key {
-            "MemTotal" | "MemFree" | "MemAvailable" | "Buffers" | "Cached" | "SwapTotal"
-            | "SwapFree" => value_token.parse::<u64>().map_err(|_| DiagnosticsError::Parse {
-                source: "/proc/meminfo",
-                detail: format!("invalid integer for {key}: {value_token:?}"),
-            })?,
-            _ => continue,
-        };
-
         match key {
-            "MemTotal" => total_kib = Some(parsed),
-            "MemFree" => free_kib = Some(parsed),
-            "MemAvailable" => available_kib = Some(parsed),
-            "Buffers" => buffers_kib = parsed,
-            "Cached" => cached_kib = parsed,
-            "SwapTotal" => swap_total_kib = parsed,
-            "SwapFree" => swap_free_kib = parsed,
-            _ => {}
+            "MemTotal" | "MemFree" | "MemAvailable" | "Buffers" | "Cached" | "SwapTotal"
+            | "SwapFree" => {
+                let parsed = value_token.parse::<u64>().map_err(|_| DiagnosticsError::Parse {
+                    source: "/proc/meminfo",
+                    detail: format!("invalid integer for {key}: {value_token:?}"),
+                })?;
+                match key {
+                    "MemTotal" => total_kib = Some(parsed),
+                    "MemFree" => free_kib = Some(parsed),
+                    "MemAvailable" => available_kib = Some(parsed),
+                    "Buffers" => buffers_kib = parsed,
+                    "Cached" => cached_kib = parsed,
+                    "SwapTotal" => swap_total_kib = parsed,
+                    "SwapFree" => swap_free_kib = parsed,
+                    _ => {}
+                }
+            }
+            _ => continue,
         }
     }
 
@@ -237,31 +238,26 @@ pub fn parse_loadavg(input: &str) -> Result<LoadAverage, DiagnosticsError> {
         Ok(val)
     };
 
-    let (runnable_s, total_s) = entities_s
-        .split_once('/')
-        .ok_or_else(|| DiagnosticsError::Parse {
+    let parse_u32 = |token: &str, label: &str| -> Result<u32, DiagnosticsError> {
+        token.parse::<u32>().map_err(|_| DiagnosticsError::Parse {
             source: "/proc/loadavg",
-            detail: format!("expected runnable/total format, got {entities_s:?}"),
-        })?;
+            detail: format!("invalid {label}: {token:?}"),
+        })
+    };
 
-    let runnable_entities = runnable_s
-        .parse::<u32>()
-        .map_err(|_| DiagnosticsError::Parse {
-            source: "/proc/loadavg",
-            detail: format!("invalid runnable entities count: {runnable_s:?}"),
-        })?;
-    let total_entities = total_s
-        .parse::<u32>()
-        .map_err(|_| DiagnosticsError::Parse {
-            source: "/proc/loadavg",
-            detail: format!("invalid total entities count: {total_s:?}"),
-        })?;
-    let last_pid = last_pid_s
-        .parse::<u32>()
-        .map_err(|_| DiagnosticsError::Parse {
-            source: "/proc/loadavg",
-            detail: format!("invalid last PID: {last_pid_s:?}"),
-        })?;
+    let (runnable_s, total_s) = match entities_s.split_once('/') {
+        Some(pair) => pair,
+        None => {
+            return Err(DiagnosticsError::Parse {
+                source: "/proc/loadavg",
+                detail: format!("expected runnable/total format, got {entities_s:?}"),
+            });
+        }
+    };
+
+    let runnable_entities = parse_u32(runnable_s, "runnable entities count")?;
+    let total_entities = parse_u32(total_s, "total entities count")?;
+    let last_pid = parse_u32(last_pid_s, "last PID")?;
 
     Ok(LoadAverage {
         one_min: parse_load(one_s)?,
@@ -347,12 +343,10 @@ pub fn parse_thermal_temp(
         });
     }
     let clean_temp = raw_temp.trim();
-    let millicelsius = clean_temp
-        .parse::<i32>()
-        .map_err(|_| DiagnosticsError::Parse {
-            source: "sysfs thermal zone",
-            detail: format!("invalid millicelsius reading: {clean_temp:?}"),
-        })?;
+    let millicelsius = clean_temp.parse::<i32>().map_err(|_| DiagnosticsError::Parse {
+        source: "sysfs thermal zone",
+        detail: format!("invalid millicelsius reading: {clean_temp:?}"),
+    })?;
 
     if !(MIN_THERMAL_MILLICELSIUS..=MAX_THERMAL_MILLICELSIUS).contains(&millicelsius) {
         return Err(DiagnosticsError::Parse {
