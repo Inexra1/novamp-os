@@ -31,7 +31,10 @@ pub fn parse_proc_stat_cpu(contents: &str) -> Option<CpuStatSnapshot> {
         let nice = fields.next()?.parse::<u64>().ok()?;
         let system = fields.next()?.parse::<u64>().ok()?;
         let idle = fields.next()?.parse::<u64>().ok()?;
-        let iowait = fields.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+        let iowait = fields
+            .next()
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0);
         let mut total = user
             .saturating_add(nice)
             .saturating_add(system)

@@ -21,6 +21,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import org.novamp.media.R
 import org.novamp.media.data.PlaybackStore
 import org.novamp.media.model.FormatSupport
+import org.novamp.media.playback.NovampPlaybackService
 
 class NowPlayingActivity : AppCompatActivity() {
     private lateinit var store: PlaybackStore
