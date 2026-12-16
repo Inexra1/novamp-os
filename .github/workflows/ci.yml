@@ -1,0 +1,88 @@
+name: Phase 1 Foundation CI
+
+# Lightweight CI for Phase 1 foundation checks only.
+# NOTE: Passing checks do NOT compile AOSP, evaluate Soong Android.bp files,
+# or prove that Novamp OS builds or boots on a physical Redmi Note 6 Pro.
+
+on:
+  push:
+    branches:
+      - main
+      - "arena/**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repo-checks:
+    name: Docs, structure & blob guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run repository validator
+        run: python3 build/scripts/validate_repo.py
+
+  rust-quality:
+    name: Rust fmt, clippy, tests & CLI smoke test (stable)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable with rustfmt and clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run clippy static analysis
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run unit tests
+        run: cargo test --workspace
+
+      - name: Check rustdoc generation
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+
+      - name: Smoke test novamp-diag CLI
+        run: |
+          cargo run -p novamp-diag -- --device
+          cargo run -p novamp-diag -- --format json | python3 -m json.tool > /dev/null
+
+  rust-msrv:
+    name: Rust AOSP 13 MSRV check (rustc 1.64.0)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust 1.64.0 (matches AOSP 13 prebuilts/rust)
+        uses: dtolnay/rust-toolchain@1.64.0
+
+      - name: Check compilation on rustc 1.64.0
+        run: cargo check --workspace --all-targets
+
+      - name: Run unit tests on rustc 1.64.0
+        run: cargo test --workspace
