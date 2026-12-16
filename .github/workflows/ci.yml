@@ -1,6 +1,6 @@
-name: Phase 1 Foundation CI
+name: Novamp OS CI (Phase 2)
 
-# Lightweight CI for Phase 1 foundation checks only.
+# Lightweight CI for Phase 2 foundation, manifest, blueprint & Rust checks.
 # NOTE: Passing checks do NOT compile AOSP, evaluate Soong Android.bp files,
 # or prove that Novamp OS builds or boots on a physical Redmi Note 6 Pro.
 
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   repo-checks:
-    name: Docs, structure & blob guard
+    name: Docs, manifest, Android.bp, AIDL & policy checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -78,6 +78,9 @@ jobs:
       - name: Smoke test novamp-diag CLI
         run: |
           cargo run -p novamp-diag -- --device
+          cargo run -p novamp-diag -- --device --format json | python3 -m json.tool > /dev/null
+          cargo run -p novamp-diag -- --camera-profiles
+          cargo run -p novamp-diag -- --camera-profiles --format json | python3 -m json.tool > /dev/null
           cargo run -p novamp-diag -- --format json | python3 -m json.tool > /dev/null
 
   rust-msrv:

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Lightweight Phase 1 repository structure, documentation, and policy checks.
+"""Lightweight Phase 2 repository structure, manifest, blueprint, and policy checks.
 
 IMPORTANT:
-This script validates documentation links, directory layout, XML manifest syntax,
-basic Android.bp brace balance, Rust crate metadata, and a guard against
-accidentally committing proprietary binary blobs.
+This script validates documentation links, directory layout, Android 13 XML manifest
+consistency (full SHA pinning, duplicate paths, remotes, version policy), Android.bp
+structural balance and module names, AIDL syntax basics, makefile LineageOS guards,
+6-app scope constraints (explicitly excluding novamp-music), Rust metadata & unsafe
+guard, shell syntax, and proprietary binary blob guards.
 
 It does NOT compile AOSP, evaluate Soong blueprints, or prove that Android boots.
 """
@@ -13,6 +15,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
@@ -27,24 +30,55 @@ REQUIRED_PATHS = [
     "docs/repository-audit.md",
     "docs/android-13-compatibility.md",
     "docs/device-compatibility-tulip.md",
+    "docs/sdm636-compatibility-deep-dive.md",
+    "docs/camera-hardware-research.md",
+    "docs/rust-binder-aidl-design.md",
+    "docs/android-13-build-readiness.md",
     "docs/architecture.md",
     "docs/decisions/README.md",
+    "docs/decisions/0007-4gb-ram-and-no-aggressive-ram-killer.md",
+    "docs/decisions/0008-camera-target-modes-and-validation-gate.md",
     "docs/phase-2-roadmap.md",
     "device/xiaomi/tulip/README.md",
+    "device/xiaomi/tulip/AndroidProducts.mk",
+    "device/xiaomi/tulip/novamp_tulip.mk",
+    "device/xiaomi/tulip/device.mk",
+    "device/xiaomi/tulip/BoardConfig.mk",
     "kernel/xiaomi/tulip/README.md",
+    "kernel/xiaomi/tulip/kernel-spec.env",
     "vendor/xiaomi/tulip/README.md",
+    "vendor/xiaomi/tulip/provenance.md",
+    "vendor/xiaomi/tulip/extract-blobs.sh",
     "system/README.md",
+    "system/novamp_system.mk",
+    "system/aidl/README.md",
+    "system/aidl/Android.bp",
+    "system/aidl/org/novamp/diagnostics/INovampDiagnostics.aidl",
+    "apps/README.md",
     "build/README.md",
+    "build/env/novamp-build-guide.md",
     "build/manifests/novamp-aosp13-tulip.xml",
     "rust/README.md",
     "rust/Cargo.toml",
     "rust/novamp-core/Cargo.toml",
     "rust/novamp-core/Android.bp",
+    "rust/novamp-core/src/camera.rs",
     "rust/novamp-diag/Cargo.toml",
     "rust/novamp-diag/Android.bp",
 ]
 
-FORBIDDEN_BLOB_DIRS = ("device", "kernel", "vendor")
+EXPECTED_APPS = [
+    "novamp-browser",
+    "novamp-files",
+    "novamp-camera",
+    "novamp-settings",
+    "novamp-monitor",
+    "novamp-notes",
+]
+
+FORBIDDEN_APP_DIRS = ("novamp-music",)
+
+FORBIDDEN_BLOB_DIRS = ("device", "kernel", "vendor", "apps", "system")
 FORBIDDEN_BLOB_SUFFIXES = {
     ".so",
     ".bin",
@@ -64,6 +98,21 @@ FORBIDDEN_BLOB_SUFFIXES = {
 }
 
 FORBIDDEN_ENABLED_MANIFEST_PREFIXES = ("TheMuppets/",)
+FORBIDDEN_A14_TOKENS = ("android-14", "android-15", "android-16", "lineage-21", "lineage-22")
+FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+
+ALLOWED_BP_MODULES = {
+    "package",
+    "soong_namespace",
+    "rust_defaults",
+    "rust_library",
+    "rust_binary",
+    "rust_test",
+    "rust_test_host",
+    "aidl_interface",
+}
+BP_TOP_MODULE_RE = re.compile(r"^([a-z][a-z0-9_]*)\s*\{", re.MULTILINE)
+BP_NAME_RE = re.compile(r'\bname\s*:\s*"([^"]+)"')
 
 MARKDOWN_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 FENCED_CODE_RE = re.compile(r"```.*?```", re.DOTALL)
@@ -74,6 +123,25 @@ def check_required_paths(errors: list[str]) -> None:
         target = REPO_ROOT / rel
         if not target.exists():
             errors.append(f"Missing required path: {rel}")
+
+
+def check_app_scope(errors: list[str]) -> None:
+    apps_dir = REPO_ROOT / "apps"
+    if not apps_dir.exists():
+        errors.append("Missing apps/ directory")
+        return
+    for app in EXPECTED_APPS:
+        readme = apps_dir / app / "README.md"
+        if not readme.exists():
+            errors.append(f"Missing scoped app documentation: apps/{app}/README.md")
+    for forbidden in FORBIDDEN_APP_DIRS:
+        if (apps_dir / forbidden).exists():
+            errors.append(f"Out-of-scope app directory present: apps/{forbidden}")
+    actual_dirs = sorted(p.name for p in apps_dir.iterdir() if p.is_dir())
+    if actual_dirs != sorted(EXPECTED_APPS):
+        errors.append(
+            f"apps/ directory mismatch: expected {sorted(EXPECTED_APPS)}, found {actual_dirs}"
+        )
 
 
 def check_markdown_links(errors: list[str]) -> None:
@@ -121,17 +189,38 @@ def check_manifests(errors: list[str]) -> None:
             errors.append(f"Manifest root tag must be <manifest> in {rel_xml}, got <{root.tag}>")
             continue
 
+        remotes = {r.attrib.get("name", "") for r in root.findall("remote")}
+        seen_paths: set[str] = set()
+
         for project in root.findall("project"):
             name = project.attrib.get("name", "")
             path = project.attrib.get("path", "")
             rev = project.attrib.get("revision", "")
+            remote = project.attrib.get("remote", "")
             if not name or not path or not rev:
                 errors.append(f"Incomplete <project> entry in {rel_xml}: {project.attrib}")
+                continue
+            if path in seen_paths:
+                errors.append(f"Duplicate manifest path in {rel_xml}: {path}")
+            seen_paths.add(path)
+            if remote and remote not in remotes:
+                errors.append(f"Unknown remote '{remote}' for {name} in {rel_xml}")
+            if not FULL_SHA_RE.match(rev):
+                errors.append(
+                    f"Manifest revision is not a pinned 40-char SHA in {rel_xml}: "
+                    f"{name} -> {rev}"
+                )
             if name.startswith(FORBIDDEN_ENABLED_MANIFEST_PREFIXES):
                 errors.append(
                     f"Proprietary mirror repository enabled by default in {rel_xml}: {name} "
                     "(must remain commented out per ADR-0006)"
                 )
+
+        # Ensure no active Android 14+ revisions or branch references slip into the manifest.
+        raw_lower = xml_path.read_text(encoding="utf-8").lower()
+        for token in FORBIDDEN_A14_TOKENS:
+            if token in raw_lower:
+                errors.append(f"Forbidden Android 14+ reference '{token}' found in {rel_xml}")
 
 
 def check_forbidden_blobs(errors: list[str]) -> None:
@@ -147,47 +236,131 @@ def check_forbidden_blobs(errors: list[str]) -> None:
                 errors.append(f"Forbidden binary/blob extension tracked under {top}/: {rel}")
 
 
+def strip_c_comments_and_strings(text: str) -> tuple[str, bool]:
+    out: list[str] = []
+    in_str = False
+    in_block = False
+    escaped = False
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if in_block:
+            if ch == "*" and i + 1 < n and text[i + 1] == "/":
+                in_block = False
+                i += 2
+            else:
+                if ch == "\n":
+                    out.append("\n")
+                i += 1
+            continue
+        if in_str:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            in_block = True
+            i += 2
+            continue
+        if ch == '"':
+            in_str = True
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out), in_str or in_block
+
+
+def check_delimiters(text: str, rel: pathlib.Path, errors: list[str]) -> None:
+    pairs = {"{": "}", "[": "]", "(": ")"}
+    closers = {v: k for k, v in pairs.items()}
+    stack: list[str] = []
+    for ch in text:
+        if ch in pairs:
+            stack.append(ch)
+        elif ch in closers:
+            if not stack or stack[-1] != closers[ch]:
+                errors.append(f"Mismatched delimiter '{ch}' in {rel}")
+                return
+            stack.pop()
+    if stack:
+        errors.append(f"Unclosed delimiters {stack} in {rel}")
+
+
 def check_android_bp_syntax(errors: list[str]) -> None:
     for bp_path in sorted(REPO_ROOT.rglob("Android.bp")):
         if ".git" in bp_path.parts or "target" in bp_path.parts:
             continue
         rel_bp = bp_path.relative_to(REPO_ROOT)
-        text = bp_path.read_text(encoding="utf-8")
-        # Strip // line comments and double-quoted strings for a lightweight structural check.
-        in_str = False
-        escaped = False
-        depth = 0
-        i = 0
-        n = len(text)
-        while i < n:
-            ch = text[i]
-            if in_str:
-                if escaped:
-                    escaped = False
-                elif ch == "\\":
-                    escaped = True
-                elif ch == '"':
-                    in_str = False
-                i += 1
-                continue
-            if ch == "/" and i + 1 < n and text[i + 1] == "/":
-                while i < n and text[i] != "\n":
-                    i += 1
-                continue
-            if ch == '"':
-                in_str = True
-            elif ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-                if depth < 0:
-                    errors.append(f"Unmatched closing brace in {rel_bp}")
-                    break
-            i += 1
-        if in_str:
-            errors.append(f"Unterminated string literal in {rel_bp}")
-        if depth != 0:
-            errors.append(f"Unbalanced braces in {rel_bp} (final depth={depth})")
+        raw = bp_path.read_text(encoding="utf-8")
+        cleaned, unterminated = strip_c_comments_and_strings(raw)
+        if unterminated:
+            errors.append(f"Unterminated string or block comment in {rel_bp}")
+            continue
+        check_delimiters(cleaned, rel_bp, errors)
+
+        for match in BP_TOP_MODULE_RE.finditer(cleaned):
+            mod_type = match.group(1)
+            if mod_type not in ALLOWED_BP_MODULES:
+                errors.append(f"Unexpected Soong module type '{mod_type}' in {rel_bp}")
+
+        seen_names: set[str] = set()
+        for match in BP_NAME_RE.finditer(raw):
+            mod_name = match.group(1)
+            if mod_name in seen_names:
+                errors.append(f"Duplicate module name '{mod_name}' in {rel_bp}")
+            seen_names.add(mod_name)
+
+
+def check_aidl_syntax(errors: list[str]) -> None:
+    for aidl_path in sorted(REPO_ROOT.rglob("*.aidl")):
+        if ".git" in aidl_path.parts:
+            continue
+        rel = aidl_path.relative_to(REPO_ROOT)
+        raw = aidl_path.read_text(encoding="utf-8")
+        cleaned, unterminated = strip_c_comments_and_strings(raw)
+        if unterminated:
+            errors.append(f"Unterminated string or block comment in {rel}")
+            continue
+        check_delimiters(cleaned, rel, errors)
+        if "package " not in cleaned or "interface " not in cleaned:
+            errors.append(f"AIDL file missing package/interface declaration: {rel}")
+
+
+def check_pure_aosp_makefiles(errors: list[str]) -> None:
+    for top in ("device", "system"):
+        base = REPO_ROOT / top
+        if not base.exists():
+            continue
+        for mk_path in sorted(base.rglob("*.mk")):
+            rel = mk_path.relative_to(REPO_ROOT)
+            for lineno, line in enumerate(mk_path.read_text(encoding="utf-8").splitlines(), 1):
+                stripped = line.lstrip()
+                if stripped.startswith("#"):
+                    continue
+                if "vendor/lineage" in stripped:
+                    errors.append(
+                        f"Pure-AOSP violation: active vendor/lineage reference in {rel}:{lineno}"
+                    )
+
+
+def check_shell_scripts(errors: list[str]) -> None:
+    for sh_path in sorted(REPO_ROOT.rglob("*.sh")):
+        if ".git" in sh_path.parts or "target" in sh_path.parts:
+            continue
+        rel = sh_path.relative_to(REPO_ROOT)
+        res = subprocess.run(["bash", "-n", str(sh_path)], capture_output=True, text=True)
+        if res.returncode != 0:
+            errors.append(f"Shell syntax error in {rel}: {res.stderr.strip()}")
 
 
 def check_rust_metadata(errors: list[str]) -> None:
@@ -212,10 +385,14 @@ def check_rust_no_unsafe(errors: list[str]) -> None:
 def main() -> int:
     errors: list[str] = []
     check_required_paths(errors)
+    check_app_scope(errors)
     check_markdown_links(errors)
     check_manifests(errors)
     check_forbidden_blobs(errors)
     check_android_bp_syntax(errors)
+    check_aidl_syntax(errors)
+    check_pure_aosp_makefiles(errors)
+    check_shell_scripts(errors)
     check_rust_metadata(errors)
     check_rust_no_unsafe(errors)
 
@@ -226,8 +403,8 @@ def main() -> int:
         return 1
 
     print(
-        "Repository validation passed (structure, docs links, manifests, "
-        "blob guard, Android.bp braces, Rust metadata)."
+        "Repository validation passed (structure, 6-app scope, docs links, pinned manifests, "
+        "blob guard, Android.bp, AIDL, pure-AOSP makefiles, shell syntax, Rust metadata)."
     )
     print("Note: This check does NOT compile AOSP or prove device bootability.")
     return 0

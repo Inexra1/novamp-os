@@ -1,6 +1,6 @@
 # `kernel/xiaomi/tulip/` — Kernel Source Policy & Verified Findings
 
-Per [ADR-0003](../../../docs/decisions/0003-kernel-source-policy.md), Novamp OS does **not** fork or copy full Linux kernel source trees into this repository. The pinned external reference lives in [kernel-spec.env](kernel-spec.env) and in [build/manifests/novamp-aosp13-tulip.xml](../../../build/manifests/novamp-aosp13-tulip.xml).
+Per [ADR-0003](../../../docs/decisions/0003-kernel-4.19-vs-4.4-strategy.md), Novamp OS does **not** fork or copy full Linux kernel source trees into this repository. The pinned external reference lives in [kernel-spec.env](kernel-spec.env) and in [build/manifests/novamp-aosp13-tulip.xml](../../../build/manifests/novamp-aosp13-tulip.xml).
 
 ## Pinned kernel target (verified 2026-12-16)
 
